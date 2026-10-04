@@ -1,0 +1,1249 @@
+% Mémoire compilable. Le préambule reprend docs/preamble.tex :
+% classe, packages, macros et environnements ne sont pas redéfinis.
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+% natbib avant babel : french.ldf l'exige pour les citations.
+\usepackage[authoryear,round]{natbib}
+\usepackage[french]{babel}
+
+\usepackage{amsmath}
+\usepackage{amsfonts}
+\usepackage{amssymb}
+\usepackage{amsthm}
+
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{graphicx}
+\usepackage{booktabs}
+
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,calc,babel}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.17}
+
+\usepackage[ruled,linesnumbered,french]{algorithm2e}
+
+\usepackage[unicode]{hyperref}
+\hypersetup{
+  colorlinks=true,
+  linkcolor=black,
+  citecolor=black,
+  urlcolor=blue,
+  pdftitle={Tarification d'options exotiques par méthodes de Monte-Carlo et réduction de variance},
+  pdfauthor={Rayane Hamel},
+  pdflang={fr}
+}
+
+\numberwithin{equation}{section}
+\renewcommand{\proofname}{Démonstration}
+
+\theoremstyle{plain}
+\newtheorem{theorem}{Théorème}[section]
+\newtheorem{lemma}[theorem]{Lemme}
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{corollary}[theorem]{Corollaire}
+
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Définition}
+\newtheorem{example}[theorem]{Exemple}
+
+\theoremstyle{remark}
+\newtheorem{remark}[theorem]{Remarque}
+
+\DeclareMathOperator{\Var}{Var}
+\DeclareMathOperator{\Cov}{Cov}
+
+\newcommand{\Esp}{\mathbb{E}}
+\newcommand{\Proba}{\mathbb{P}}
+\newcommand{\QQ}{\mathbb{Q}}
+\newcommand{\cF}{\mathcal{F}}
+\newcommand{\filtration}{(\cF_t)_{t\geq 0}}
+\newcommand{\BM}{W}
+\newcommand{\payoff}{\Phi}
+\newcommand{\indic}[1]{\mathbf{1}_{#1}}
+\newcommand{\norm}[1]{\lVert #1\rVert}
+\newcommand{\normp}[2]{\lVert #1\rVert_{#2}}
+\newcommand{\abs}[1]{\lvert #1\rvert}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\N}{\mathbb{N}}
+
+\SetAlgoNlRelativeSize{0}
+\DontPrintSemicolon
+
+\title{Tarification d'options exotiques par méthodes de Monte-Carlo et réduction de variance}
+\author{Rayane Hamel}
+\date{2026}
+
+\begin{document}
+
+\begin{titlepage}
+  \thispagestyle{empty}
+  \centering
+  \vspace*{1.6cm}
+  {\Large Master 1 --- Mathématiques appliquées\par}
+  \vspace{2.4cm}
+  {\LARGE\bfseries Tarification d'options exotiques\par}
+  \vspace{0.7cm}
+  {\LARGE\bfseries par méthodes de Monte-Carlo\par}
+  \vspace{0.7cm}
+  {\LARGE\bfseries et réduction de variance\par}
+  \vspace{2.4cm}
+  {\Large Rayane Hamel\par}
+  \vspace{1.6cm}
+  {\large Mémoire de Master 1\par}
+  \vspace{0.45cm}
+  {\large 2026\par}
+  \vfill
+  {\normalsize Licence de mathématiques\par}
+  \vspace{0.35cm}
+  {\normalsize Sorbonne Université\par}
+  \vspace*{1.2cm}
+\end{titlepage}
+
+\tableofcontents
+\clearpage
+
+\section{Introduction}
+\label{sec:intro}
+
+\subsection{Motivation}
+\label{sec:intro-motiv}
+
+Dans le modèle de Black--Scholes à coefficients constants, le prix d'un payoff intégrable est une espérance sous la mesure risque-neutre. Lorsque le payoff ne dépend que du cours terminal, cette espérance se calcule et donne la formule de Black--Scholes. Dès que le contrat lit la trajectoire, le calcul se ferme dans quelques cas, et reste une intégrale en grande dimension dans les autres.
+
+Le call asiatique arithmétique discret est le cas principal de ce mémoire : la moyenne arithmétique de cours log-normaux corrélés n'est pas log-normale, et le prix ne se ramène pas à la formule européenne. On l'estime par Monte-Carlo. La loi des grands nombres assure la convergence, le théorème central limite donne un intervalle de confiance, et la demi-largeur décroît comme \(N^{-1/2}\). À temps de calcul fixé, cette demi-largeur ne baisse que si l'on diminue la variance d'une trajectoire ou le coût d'en produire une. Les deux leviers sont développés ici, dans la ligne ouverte par \citet{boyle1977} et systématisée par \citet{glasserman2003}.
+
+\subsection{Périmètre}
+\label{sec:intro-perimetre}
+
+Deux contrats sont étudiés, tous deux sous la mesure risque-neutre. Le premier est le call asiatique arithmétique discret : la moyenne porte sur les dates \(t_k=kT/n\), \(k=1,\ldots,n\), le cours initial étant exclu, et le payoff est \((A_n-K)_+\). Le second est le call down-and-out discret, de barrière constante \(B<S_0\), payoff \((S_T-K)_+\) tant que le minimum sur la grille de surveillance reste au-dessus de \(B\). Sa référence fermée est la formule continue de \citet{merton1973}, dans le cas \(B\le K\). L'écart entre les deux prix est un biais de surveillance, distinct de l'erreur statistique.
+
+Trois réductions de variance sont mises en œuvre. Les variables antithétiques exploitent la symétrie gaussienne, sur l'asiatique et sur la barrière. La variable de contrôle de l'asiatique est le call géométrique, dont \citet{kemna1990} donnent le prix. L'échantillonnage préférentiel, réservé à la barrière, change le drift du brownien d'une constante \(\theta\) choisie sur un pilote puis figée, et corrige par le poids de vraisemblance. La combinaison antithétiques et contrôle est une ligne de résultats de l'asiatique, sans théorème supplémentaire.
+
+Restent hors du mémoire les options américaines, les volatilités locales ou stochastiques, le quasi-Monte-Carlo, le Monte-Carlo multiniveaux, la calibration de \(\sigma\) et le pont brownien. Le lookback flottant possède une formule fermée ; il n'apporte ni l'obstruction de la moyenne arithmétique ni le biais de surveillance, et n'est cité qu'en remarque. La correction de continuité de \citet{broadie1997} est citée, elle n'est pas codée.
+
+\subsection{Organisation du mémoire}
+\label{sec:intro-plan}
+
+La partie~\ref{sec:p1} fixe le brownien, la formule d'Itô en dimension un, le prix comme espérance, puis l'intervalle de confiance et la vitesse \(N^{-1/2}\). La partie~\ref{sec:p2} écrit les deux payoffs, démontre la formule européenne et celle de Kemna--Vorst, et énonce la formule de barrière continue. La partie~\ref{sec:p3} construit les estimateurs, prouve l'absence de biais ou le gain de variance, et définit l'efficacité \(\mathcal{E}=1/(\gamma^2\tau)\). La partie~\ref{sec:p4} mesure, sur un jeu de paramètres fixé, les intervalles, la pente \(-1/2\) et les efficacités relatives. Le critère de comparaison est unique : à budget de trajectoires égal, on rapporte le rapport des variances des moyennes et le rapport des temps, puis leur quotient.
+
+\section{Partie 1 --- Cadre théorique}
+\label{sec:p1}
+
+On travaille d'emblée sous la mesure risque-neutre \(\QQ\). Le processus \(\BM\) est un mouvement brownien sous \(\QQ\). L'horizon \(T>0\) est fini.
+
+\subsection{Espace probabilisé, filtration et mouvement brownien}
+\label{sec:p1-bm}
+
+\begin{definition}[Donnée de base]
+\label{def:espace}
+Un espace probabilisé filtré est \((\Omega,\cF,\filtration,\QQ)\), où \((\Omega,\cF,\QQ)\) est un espace de probabilité et \(\filtration\) une filtration croissante. Le processus \((X_t)_{t\in[0,T]}\) est adapté si \(X_t\) est \(\cF_t\)-mesurable pour chaque \(t\).
+\end{definition}
+
+\begin{definition}[Mouvement brownien standard]
+\label{def:bm}
+Un mouvement brownien standard sous \(\QQ\) est un processus adapté \(\BM\) à trajectoires continues, tel que \(\BM_0=0\) et, pour tous \(0\le s<t\), l'accroissement \(\BM_t-\BM_s\) est indépendant de \(\cF_s\) et de loi \(\mathcal{N}(0,t-s)\).
+\end{definition}
+
+\begin{proposition}[Covariance du brownien]
+\label{prop:cov-bm}
+Si \(\BM\) est un mouvement brownien standard, alors \(\Esp[\BM_s\BM_t]=\min(s,t)\) pour tous \(s,t\ge 0\).
+\end{proposition}
+
+\begin{proof}
+Les marginales sont centrées. Si \(s\le t\), l'indépendance des accroissements donne
+\[
+\Esp[\BM_s\BM_t]
+=\Esp[\BM_s^2]+\Esp[\BM_s(\BM_t-\BM_s)]
+=\Esp[\BM_s^2]+\Esp[\BM_s]\,\Esp[\BM_t-\BM_s]
+=s.
+\]
+Le cas \(t<s\) est symétrique, d'où l'identité avec \(\min(s,t)\).
+\end{proof}
+
+\begin{proposition}[Variation quadratique]
+\label{prop:qv}
+Soit \(\BM\) un mouvement brownien standard et \(t>0\). Pour toute suite de subdivisions \(0=t_0^n<\cdots<t_{m_n}^n=t\) dont le pas \(\delta_n=\max_i(t_{i+1}^n-t_i^n)\) tend vers \(0\),
+\[
+V_n=\sum_{i=0}^{m_n-1}(\BM_{t_{i+1}^n}-\BM_{t_i^n})^2
+\]
+converge vers \(t\) dans \(L^2\), donc en probabilité. On écrit \(\langle\BM\rangle_t=t\).
+\end{proposition}
+
+\begin{proof}
+Posons \(\Delta_i\BM=\BM_{t_{i+1}^n}-\BM_{t_i^n}\) et \(\Delta_i=t_{i+1}^n-t_i^n\). Les accroissements sont indépendants, centrés, gaussiens, donc \(\Esp[(\Delta_i\BM)^2]=\Delta_i\) et \(\Esp[(\Delta_i\BM)^4]=3\Delta_i^2\). Ainsi \(\Esp[V_n]=t\) et
+\[
+\Var((\Delta_i\BM)^2)=3\Delta_i^2-\Delta_i^2=2\Delta_i^2.
+\]
+L'indépendance des accroissements annule les covariances, et
+\[
+\Var(V_n)=\sum_i 2\Delta_i^2\le 2\delta_n\sum_i\Delta_i=2\delta_n t.
+\]
+Donc \(\Esp[(V_n-t)^2]\to 0\). La convergence \(L^2\) entraîne la convergence en probabilité. L'identité \(\langle\BM\rangle_t=t\) est celle qui alimente le terme de second ordre de la formule d'Itô.
+\end{proof}
+
+\subsection{Calcul stochastique}
+\label{sec:p1-ito}
+
+La construction de l'intégrale d'Itô n'est pas un objectif du mémoire. On fixe seulement la classe de processus à laquelle la formule s'applique.
+
+\begin{definition}[Processus d'Itô]
+\label{def:ito}
+Soient \(\mu\) et \(\sigma\) deux processus adaptés vérifiant, presque sûrement,
+\[
+\int_0^T\abs{\mu_s}\,\mathrm{d}s<\infty,
+\qquad
+\int_0^T\sigma_s^2\,\mathrm{d}s<\infty.
+\]
+Le processus \(X_t=X_0+\int_0^t\mu_s\,\mathrm{d}s+\int_0^t\sigma_s\,\mathrm{d}\BM_s\) est appelé processus d'Itô.
+\end{definition}
+
+\begin{theorem}[Formule d'Itô, dimension un]
+\label{thm:ito}
+Soit \(f\in C^{1,2}(\R_+\times\R)\) et \(X\) un processus d'Itô comme dans la définition~\ref{def:ito}. Alors, pour tout \(t\in[0,T]\),
+\begin{align*}
+f(t,X_t)
+&=f(0,X_0)
++\int_0^t\partial_t f(s,X_s)\,\mathrm{d}s
++\int_0^t\partial_x f(s,X_s)\,\mathrm{d}X_s\\
+&\quad+\frac12\int_0^t\partial_{xx}f(s,X_s)\,\sigma_s^2\,\mathrm{d}s,
+\end{align*}
+où \(\mathrm{d}X_s=\mu_s\,\mathrm{d}s+\sigma_s\,\mathrm{d}\BM_s\). Le terme \(\tfrac12\partial_{xx}f\,\sigma^2\) est le terme de variation quadratique.
+\end{theorem}
+
+La démonstration est admise. Elle repose sur un développement de Taylor le long d'une subdivision et sur la proposition~\ref{prop:qv} ; on la trouve dans tout traité de calcul stochastique.
+
+\begin{corollary}[Solution du mouvement brownien géométrique]
+\label{cor:gbm}
+Soient \(r\in\R\), \(\sigma>0\) et \(S_0>0\). Le processus
+\begin{equation}
+\label{eq:gbm}
+S_t=S_0\exp\Big(\big(r-\tfrac{\sigma^2}{2}\big)t+\sigma\BM_t\Big)
+\end{equation}
+est strictement positif, part de \(S_0\), et vérifie \(\mathrm{d}S_t=r S_t\,\mathrm{d}t+\sigma S_t\,\mathrm{d}\BM_t\).
+\end{corollary}
+
+\begin{proof}
+La fonction \(f(t,x)=S_0\exp\big((r-\sigma^2/2)t+\sigma x\big)\) est de classe \(C^{1,2}\) sur \(\R_+\times\R\), et \(S_t=f(t,\BM_t)\). On a \(\partial_t f=(r-\sigma^2/2)f\), \(\partial_x f=\sigma f\) et \(\partial_{xx}f=\sigma^2 f\). Le brownien est le processus d'Itô de dérive nulle et de coefficient de diffusion \(1\). La formule d'Itô donne
+\begin{align*}
+\mathrm{d}S_t
+&=\big(r-\tfrac{\sigma^2}{2}\big)S_t\,\mathrm{d}t
++\sigma S_t\,\mathrm{d}\BM_t
++\tfrac12\sigma^2 S_t\,\mathrm{d}t
+=r S_t\,\mathrm{d}t+\sigma S_t\,\mathrm{d}\BM_t.
+\end{align*}
+La stricte positivité est celle de l'exponentielle, et \(f(0,0)=S_0\). C'est cette expression, et non un schéma d'Euler, qui sera simulée.
+\end{proof}
+
+\subsection{Évaluation risque-neutre}
+\label{sec:p1-rn}
+
+\begin{definition}[Prix]
+\label{def:prix}
+Soit \(\payoff\) une variable aléatoire \(\cF_T\)-mesurable telle que \(\Esp[\abs{\payoff}]<\infty\). Son prix en \(0\), au taux constant \(r\), est \(V_0=e^{-rT}\Esp[\payoff]\). Le payoff est markovien s'il existe \(g\) borélienne avec \(\payoff=g(S_T)\), et trajectoriel s'il dépend de la trajectoire \((S_t)_{t\le T}\).
+\end{definition}
+
+\begin{theorem}[Représentation du prix en Black--Scholes]
+\label{thm:prix-rn}
+Supposons les coefficients \(r\) et \(\sigma>0\) constants, et le marché constitué du sous-jacent et d'un compte monétaire de taux \(r\). Sous la mesure historique, \(\mathrm{d}S_t=\mu S_t\,\mathrm{d}t+\sigma S_t\,\mathrm{d}B_t\) avec \(\mu\in\R\) et \(B\) un brownien. Il existe une unique mesure de probabilité \(\QQ\sim\Proba\), équivalente sur \(\cF_T\), sous laquelle \((e^{-rt}S_t)_{t\le T}\) est une martingale. Sous \(\QQ\), le brownien du sous-jacent a la dérive \(r\), et le passage de la mesure historique à \(\QQ\) est le changement de drift constant \((\mu-r)/\sigma\). Pour tout payoff de carré intégrable admettant une réplication, le prix d'arbitrage en \(0\) est \(V_0=e^{-rT}\Esp_{\QQ}[\payoff]\).
+\end{theorem}
+
+\begin{proof}
+On admet l'existence de la mesure fournie par le théorème de Girsanov à drift constant, dont la condition de Novikov est vérifiée à la section~\ref{sec:p3-is}. Le calcul qui identifie le drift est le suivant. Posons \(Y_t=e^{-rt}S_t\). La formule d'Itô, appliquée à \((t,s)\mapsto e^{-rt}s\), donne
+\[
+\mathrm{d}Y_t=e^{-rt}(\mu-r)S_t\,\mathrm{d}t+e^{-rt}\sigma S_t\,\mathrm{d}B_t.
+\]
+Le processus \(Y\) est une martingale locale si et seulement si le coefficient de \(\mathrm{d}t\) est nul, donc si le brownien qui pilote \(S\) a pour dérive \(r\) plutôt que \(\mu\). Le glissement de drift du brownien historique est \((\mu-r)/\sigma\) : si \(\BM_t=B_t+((\mu-r)/\sigma)t\) est un brownien sous \(\QQ\), alors \(\mathrm{d}S_t=r S_t\,\mathrm{d}t+\sigma S_t\,\mathrm{d}\BM_t\), et
+\[
+\mathrm{d}Y_t=e^{-rt}\sigma S_t\,\mathrm{d}\BM_t.
+\]
+À coefficients constants, \(Y\) est une vraie martingale : c'est, à une constante près, l'exponentielle de martingale du corollaire~\ref{cor:gbm}, dont l'espérance vaut \(1\). L'unicité du drift qui annule le terme fini entraîne l'unicité de cette mesure équivalente parmi les changements de drift constant.
+
+Si une stratégie autofinancée réplique \(\payoff\) et si sa valeur actualisée est une \(\QQ\)-martingale, cette valeur en \(0\) égale \(\Esp_{\QQ}[e^{-rT}\payoff]\). L'existence de la réplication, pour un payoff de carré intégrable dans le modèle à coefficients constants, est le théorème de complétude du marché de Black--Scholes ; la stratégie elle-même n'est pas construite. Dans la suite, \(\Esp\) désigne \(\Esp_{\QQ}\), et le prix d'un payoff trajectoriel intégrable est encore \(e^{-rT}\Esp[\payoff]\), par la même identité de martingale conditionnelle.
+\end{proof}
+
+\subsection{Monte-Carlo : convergence, intervalles de confiance et complexité}
+\label{sec:p1-mc}
+
+\begin{definition}[Estimateur et coût]
+\label{def:mc}
+Soient \(X_1,\ldots,X_N\) des répliques i.i.d.\ d'une variable \(X\) de carré intégrable, d'espérance \(\mu\) et de variance \(\gamma^2\in(0,\infty)\). L'estimateur de Monte-Carlo et la variance empirique sans biais sont
+\[
+m_N=\frac1N\sum_{i=1}^N X_i,
+\qquad
+s_N^2=\frac1{N-1}\sum_{i=1}^N(X_i-m_N)^2.
+\]
+Si chaque réplique coûte en moyenne un temps \(c>0\) indépendant de \(N\), le coût total est \(cN\). Au niveau \(\alpha\in(0,1)\), la demi-largeur asymptotique est \(z_{1-\alpha/2}\,s_N/\sqrt{N}\), où \(z_{1-\alpha/2}\) est le quantile d'ordre \(1-\alpha/2\) de la loi \(\mathcal{N}(0,1)\).
+\end{definition}
+
+\begin{theorem}[Loi forte des grands nombres]
+\label{thm:lfgn}
+Si les \(X_i\) sont i.i.d.\ et \(\Esp[\abs{X_1}]<\infty\), alors \(m_N\to\Esp[X_1]\) presque sûrement.
+\end{theorem}
+
+\begin{theorem}[Théorème central limite]
+\label{thm:tcl}
+Si les \(X_i\) sont i.i.d., d'espérance \(\mu\) et de variance \(\gamma^2\in(0,\infty)\), alors \(\sqrt{N}(m_N-\mu)/\gamma\) converge en loi vers \(\mathcal{N}(0,1)\).
+\end{theorem}
+
+Les démonstrations de ces deux théorèmes sont renvoyées à un cours de probabilité. \citet{asmussen2007} en donnent la forme employée en simulation ; les hypothèses ci-dessus sont exactement celles qui seront invoquées.
+
+\begin{lemma}[Slutsky, cas d'un produit]
+\label{lem:slutsky}
+Si \(Z_N\) converge en loi vers \(Z\) et si \(c_N\) converge en probabilité vers une constante \(c\), alors \(c_N Z_N\) converge en loi vers \(cZ\).
+\end{lemma}
+
+\begin{proof}
+Il suffit de traiter \(c=1\) et \(Z\) de loi \(\mathcal{N}(0,1)\), quitte à remplacer \(c_N\) par \(c_N/c\) si \(c\neq 0\), le cas \(c=0\) étant immédiat par tension. La convergence en loi implique la tension : pour tout \(\varepsilon>0\) il existe \(M<\infty\) tel que \(\Proba(\abs{Z}>M)<\varepsilon\) et \(\limsup_N\Proba(\abs{Z_N}>M)<\varepsilon\). Les fonctions caractéristiques vérifient
+\[
+\big\lvert\Esp[e^{it c_N Z_N}]-\Esp[e^{it Z}]\big\rvert
+\le\Esp\big[\min\big(2,\abs{t}\,\abs{c_N-1}\,\abs{Z_N}\big)\big]
++\big\lvert\Esp[e^{it Z_N}]-\Esp[e^{it Z}]\big\rvert.
+\]
+Le second terme tend vers \(0\). Pour le premier, on coupe selon \(\{\abs{c_N-1}>\delta\}\) et \(\{\abs{Z_N}>M\}\) :
+\[
+\Esp\big[\min\big(2,\abs{t}\,\abs{c_N-1}\,\abs{Z_N}\big)\big]
+\le\abs{t}\,\delta\, M+2\Proba(\abs{c_N-1}>\delta)+2\Proba(\abs{Z_N}>M).
+\]
+On choisit \(M\) pour que la limsup du dernier terme soit inférieure à \(2\varepsilon\), puis \(\delta\) pour que \(\abs{t}\delta M<\varepsilon\). La probabilité du milieu tend vers \(0\). La limsup est donc arbitrairement petite, et la fonction caractéristique converge vers celle de \(\mathcal{N}(0,1)\).
+\end{proof}
+
+\begin{proposition}[Intervalle de confiance asymptotique]
+\label{prop:ic}
+Sous les hypothèses du théorème~\ref{thm:tcl}, si de plus \(s_N^2\to\gamma^2\) en probabilité, alors pour \(z=z_{1-\alpha/2}\),
+\[
+\Proba\Big(m_N-z\frac{s_N}{\sqrt{N}}\le\Esp[X_1]\le m_N+z\frac{s_N}{\sqrt{N}}\Big)\longrightarrow 1-\alpha.
+\]
+Le niveau utilisé dans la partie~\ref{sec:p4} est \(\alpha=0{,}05\), soit \(z_{0{,}975}\).
+\end{proposition}
+
+\begin{proof}
+Le théorème~\ref{thm:tcl} donne la convergence en loi de \(\sqrt{N}(m_N-\mu)/\gamma\) vers \(\mathcal{N}(0,1)\). L'hypothèse \(s_N/\gamma\to 1\) en probabilité et le lemme~\ref{lem:slutsky} entraînent
+\[
+\frac{\sqrt{N}(m_N-\mu)}{s_N}
+=\frac{\sqrt{N}(m_N-\mu)}{\gamma}\cdot\frac{\gamma}{s_N}
+\longrightarrow\mathcal{N}(0,1)
+\]
+en loi. La fonction de répartition limite est continue, donc
+\[
+\Proba\Big(\Big\lvert\frac{\sqrt{N}(m_N-\mu)}{s_N}\Big\rvert\le z\Big)\longrightarrow 1-\alpha,
+\]
+ce qui est l'énoncé.
+\end{proof}
+
+\begin{proposition}[Vitesse et complexité]
+\label{prop:vitesse}
+Sous les hypothèses du théorème~\ref{thm:tcl}, \(m_N\) est sans biais et \(\Esp[(m_N-\mu)^2]=\gamma^2/N\). La racine de l'erreur quadratique moyenne vaut donc \(\gamma/\sqrt{N}\). Le nombre de répliques nécessaire pour rendre cette racine inférieure à \(\varepsilon>0\) est d'ordre \((\gamma/\varepsilon)^2\), pour un temps d'ordre \(c(\gamma/\varepsilon)^2\). À coût total fixé, réduire \(\gamma\) ou réduire \(c\) sont les deux seuls leviers.
+\end{proposition}
+
+\begin{proof}
+L'indépendance et l'identité des lois donnent \(\Var(m_N)=\gamma^2/N\). L'absence de biais, \(\Esp[m_N]=\mu\), convertit cette variance en erreur quadratique moyenne. Imposer \(\gamma/\sqrt{N}\le\varepsilon\) équivaut à \(N\ge(\gamma/\varepsilon)^2\). Le temps correspondant est \(cN\). Si le budget de temps \(T_{\mathrm{cpu}}=cN\) est fixé, la racine de l'erreur vaut \(\gamma\sqrt{c/T_{\mathrm{cpu}}}\) : elle est proportionnelle à \(\gamma\) et à \(\sqrt{c}\).
+\end{proof}
+
+La courbe qui teste cette pente \(-1/2\) est construite dans la partie~\ref{sec:p4} sur le call asiatique, figure~\ref{fig:asiatique-loglog}. Aucune courbe de principe n'est tracée ici.
+
+\section{Partie 2 --- Modélisation}
+\label{sec:p2}
+
+\subsection{Le modèle de Black-Scholes}
+\label{sec:p2-bs}
+
+\begin{definition}[Sous-jacent et call européen]
+\label{def:bs}
+Dans le modèle à coefficients constants,
+\[
+S_t=S_0\exp\Big(\big(r-\tfrac{\sigma^2}{2}\big)t+\sigma\BM_t\Big),
+\]
+avec \(S_0>0\), \(\sigma>0\) et \(r\in\R\). Le call européen de strike \(K>0\) et d'échéance \(T>0\) a pour payoff \((S_T-K)_+\) et pour prix \(V_0^{\mathrm{BS}}=e^{-rT}\Esp[(S_T-K)_+]\).
+\end{definition}
+
+\begin{proposition}[Loi log-normale]
+\label{prop:lognormale}
+Sous les hypothèses de la définition~\ref{def:bs}, \(\ln S_t\) suit la loi \(\mathcal{N}\big(\ln S_0+(r-\sigma^2/2)t,\sigma^2 t\big)\).
+\end{proposition}
+
+\begin{proof}
+D'après le corollaire~\ref{cor:gbm}, \(\ln S_t=\ln S_0+(r-\sigma^2/2)t+\sigma\BM_t\), et \(\BM_t\sim\mathcal{N}(0,t)\).
+\end{proof}
+
+\begin{theorem}[Formule de Black--Scholes]
+\label{thm:bs}
+Sous les hypothèses précédentes,
+\begin{equation}
+\label{eq:bs}
+V_0^{\mathrm{BS}}=S_0\,\mathcal{N}(d_1)-Ke^{-rT}\,\mathcal{N}(d_2),
+\end{equation}
+où \(\mathcal{N}\) est la fonction de répartition de la loi normale standard et
+\begin{equation}
+\label{eq:d12}
+d_1=\frac{\ln(S_0/K)+(r+\sigma^2/2)T}{\sigma\sqrt{T}},
+\qquad
+d_2=d_1-\sigma\sqrt{T}.
+\end{equation}
+\end{theorem}
+
+\begin{proof}
+La proposition~\ref{prop:lognormale} s'écrit \(S_T=S_0\exp\big((r-\sigma^2/2)T+\sigma\sqrt{T}\,Z\big)\) avec \(Z\sim\mathcal{N}(0,1)\). Le payoff est strictement positif lorsque \(Z>-d_2\), car
+\[
+\big(r-\tfrac{\sigma^2}{2}\big)T+\sigma\sqrt{T}\,Z>\ln(K/S_0)
+\iff Z>-d_2.
+\]
+Donc
+\[
+\Esp[(S_T-K)_+]
+=\int_{-d_2}^{+\infty}\Big(S_0 e^{(r-\sigma^2/2)T+\sigma\sqrt{T}\,z}-K\Big)\varphi(z)\,\mathrm{d}z,
+\]
+où \(\varphi\) est la densité gaussienne standard. Le second terme vaut \(K\,\mathcal{N}(d_2)\). Pour le premier, l'identité
+\[
+e^{\sigma\sqrt{T}\,z}\varphi(z)=e^{\sigma^2 T/2}\,\varphi(z-\sigma\sqrt{T})
+\]
+donne
+\begin{align*}
+S_0 e^{(r-\sigma^2/2)T}\int_{-d_2}^{+\infty}e^{\sigma\sqrt{T}\,z}\varphi(z)\,\mathrm{d}z
+&=S_0 e^{rT}\int_{-d_2}^{+\infty}\varphi(z-\sigma\sqrt{T})\,\mathrm{d}z\\
+&=S_0 e^{rT}\,\mathcal{N}(d_2+\sigma\sqrt{T})
+=S_0 e^{rT}\,\mathcal{N}(d_1).
+\end{align*}
+En actualisant, on obtient~\eqref{eq:bs}. La démonstration est un calcul gaussien : le théorème~\ref{thm:prix-rn} a seulement identifié le prix à l'espérance actualisée. La source de la formule est \citet{blackscholes1973}.
+\end{proof}
+
+La fonction \(\mathcal{N}\) sera évaluée par la fonction d'erreur de la bibliothèque standard, \(\mathcal{N}(x)=\tfrac12\big(1+\mathrm{erf}(x/\sqrt{2})\big)\), sans appel à une bibliothèque statistique.
+
+\subsection{L'option asiatique arithmétique}
+\label{sec:p2-arith}
+
+\begin{definition}[Call asiatique arithmétique discret]
+\label{def:arith}
+Soit \(n\ge 2\) et \(t_k=kT/n\) pour \(k=1,\ldots,n\). La date \(0\) n'entre pas dans la moyenne. On pose
+\[
+A_n=\frac1n\sum_{k=1}^n S_{t_k},
+\qquad
+\payoff=(A_n-K)_+,
+\qquad
+V_0^{\mathrm{arith}}=e^{-rT}\Esp[(A_n-K)_+].
+\]
+La moyenne continue \((1/T)\int_0^T S_t\,\mathrm{d}t\) n'est pas simulée dans ce mémoire.
+\end{definition}
+
+\begin{proposition}[Espérance de la moyenne]
+\label{prop:esperance-moyenne}
+Dans le modèle de la définition~\ref{def:bs}, \(\Esp[S_{t_k}]=S_0 e^{r t_k}\), donc
+\[
+\Esp[A_n]=S_0\,n^{-1}\sum_{k=1}^n e^{r t_k}.
+\]
+Cette identité contrôle le simulateur. Elle ne donne pas le prix du call : l'application \(x\mapsto(x-K)_+\) n'est pas linéaire.
+\end{proposition}
+
+\begin{proof}
+D'après~\eqref{eq:gbm}, \(\Esp[e^{\sigma\BM_{t_k}}]=\exp(\sigma^2 t_k/2)\), car \(\BM_{t_k}\sim\mathcal{N}(0,t_k)\). Donc
+\[
+\Esp[S_{t_k}]=S_0\exp\big((r-\sigma^2/2)t_k+\sigma^2 t_k/2\big)=S_0 e^{r t_k}.
+\]
+La linéarité de l'espérance donne la formule de \(\Esp[A_n]\). Si l'on avait \(\Esp[(A_n-K)_+]=(\Esp[A_n]-K)_+\), le prix serait fermé ; l'inégalité de Jensen va dans l'autre sens et n'est pas une égalité, car \(A_n\) n'est pas constante dès que \(\sigma>0\).
+\end{proof}
+
+\begin{proposition}[Obstruction à une formule de type Black--Scholes]
+\label{prop:obstruction}
+Si \(n\ge 2\) et \(\sigma>0\), la variable \(A_n\) n'est pas log-normale. Le prix \(V_0^{\mathrm{arith}}\) ne se ramène donc pas à la formule~\eqref{eq:bs}. L'obstruction utilisée ici est l'absence de log-normalité, qui suffit à écarter le calcul de la section~\ref{sec:p2-bs}. C'est le constat de \citet{kemna1990} et de \citet{glasserman2003}.
+\end{proposition}
+
+\begin{proof}
+Écrivons la grille régulière \(\Delta t=T/n\) et \(Z_1=\BM_{t_1}/\sqrt{\Delta t}\), de loi \(\mathcal{N}(0,1)\). Pour chaque \(k\ge 1\),
+\[
+S_{t_k}=e^{\sigma\sqrt{\Delta t}\,Z_1}\,S_{t_k}^{\circ},
+\]
+où \(S_{t_k}^{\circ}\) est le cours calculé en remplaçant \(Z_1\) par \(0\), donc mesurable par rapport aux accroissements postérieurs à \(t_1\), et indépendant de \(Z_1\). Par suite \(A_n=e^{\alpha Z_1}M\) avec \(\alpha=\sigma\sqrt{\Delta t}>0\) et
+\[
+M=n^{-1}\sum_{k=1}^n S_{t_k}^{\circ}>0
+\]
+indépendant de \(S_{t_1}\). Alors \(\ln A_n=\ln S_{t_1}+\ln R\) où \(R=A_n/S_{t_1}=M/S_{t_1}^{\circ}\). Le rapport \(R\) ne dépend que des accroissements après \(t_1\) : il est indépendant de \(\ln S_{t_1}\).
+
+Le rapport vérifie \(R>1/n\) presque sûrement, car chaque terme résiduel est strictement positif et le premier vaut \(1\) après normalisation par \(S_{t_1}\). Plus précisément,
+\[
+R=n^{-1}\Big(1+\sum_{k=2}^n\exp\big((r-\sigma^2/2)(t_k-t_1)+\sigma(\BM_{t_k}-\BM_{t_1})\big)\Big).
+\]
+Les accroissements gaussiens peuvent être arbitrairement négatifs, donc \(R\) s'approche arbitrairement de \(1/n\), et \(\ln R\) est minoré par \(-\ln n\). Comme \(\sigma>0\), \(R\) n'est pas constante. Ainsi \(\ln R\) n'est ni constante ni de support égal à \(\R\).
+
+Supposons \(\ln A_n\) gaussienne. Les variables \(\ln S_{t_1}\) et \(\ln R\) sont indépendantes, la première est gaussienne non dégénérée, et la fonction caractéristique d'une gaussienne ne s'annule pas. Le quotient des fonctions caractéristiques serait la fonction caractéristique d'une loi gaussienne, éventuellement dégénérée : la variance résiduelle \(\Var(\ln A_n)-\Var(\ln S_{t_1})\) est positive ou nulle par indépendance. Une gaussienne non dégénérée charge \(]-\infty,-\ln n[\), et une gaussienne dégénérée est constante. Les deux cas contredisent la loi de \(\ln R\). Donc \(\ln A_n\) n'est pas gaussien, et \(A_n\) n'est pas log-normale.
+\end{proof}
+
+\subsection{L'asiatique géométrique et la formule de Kemna-Vorst}
+\label{sec:p2-geom}
+
+\begin{definition}[Moyenne géométrique]
+\label{def:geom}
+Sur la même grille que la définition~\ref{def:arith},
+\[
+G_n=\exp\Big(n^{-1}\sum_{k=1}^n\ln S_{t_k}\Big),
+\qquad
+V_0^{\mathrm{geom}}=e^{-rT}\Esp[(G_n-K)_+].
+\]
+\end{definition}
+
+\begin{theorem}[Kemna--Vorst, cas discret, \(S_0\) exclu]
+\label{thm:kv}
+Dans le modèle à coefficients constants, avec la grille \(t_k=kT/n\) et \(K>0\), la variable \(\ln G_n\) est gaussienne,
+\begin{align}
+\label{eq:kv-moments}
+\Esp[\ln G_n]
+&=\ln S_0+\Big(r-\frac{\sigma^2}{2}\Big)T\frac{n+1}{2n},\\
+\Var(\ln G_n)
+&=\sigma^2 T\frac{(n+1)(2n+1)}{6n^2}.
+\end{align}
+En posant
+\begin{equation}
+\label{eq:kv-ajust}
+\sigma_n=\sigma\sqrt{\frac{(n+1)(2n+1)}{6n^2}},
+\qquad
+b_n=r\frac{n+1}{2n}-\sigma^2\frac{n^2-1}{12n^2},
+\end{equation}
+le prix est celui d'un call de Black--Scholes de taux \(r\), de coût de portage \(b_n\) et de volatilité \(\sigma_n\) :
+\begin{equation}
+\label{eq:kv-prix}
+V_0^{\mathrm{geom}}
+=S_0 e^{(b_n-r)T}\,\mathcal{N}(d_1^G)
+-Ke^{-rT}\,\mathcal{N}(d_2^G),
+\end{equation}
+où
+\[
+d_1^G=\frac{\ln(S_0/K)+(b_n+\sigma_n^2/2)T}{\sigma_n\sqrt{T}},
+\qquad
+d_2^G=d_1^G-\sigma_n\sqrt{T}.
+\]
+\end{theorem}
+
+\begin{proof}
+La proposition~\ref{prop:lognormale} donne
+\[
+\ln G_n
+=\ln S_0+\Big(r-\frac{\sigma^2}{2}\Big)\frac1n\sum_{k=1}^n t_k
++\sigma\,\frac1n\sum_{k=1}^n\BM_{t_k}.
+\]
+C'est une transformée affine d'un vecteur gaussien, donc une variable gaussienne. Comme \(t_k=kT/n\),
+\[
+\frac1n\sum_{k=1}^n t_k=\frac{T}{n^2}\sum_{k=1}^n k=\frac{T}{n^2}\cdot\frac{n(n+1)}{2}=T\frac{n+1}{2n},
+\]
+ce qui est~\eqref{eq:kv-moments} pour l'espérance. Pour la variance, la proposition~\ref{prop:cov-bm} donne
+\[
+\Var\Big(\sum_{k=1}^n\BM_{t_k}\Big)
+=\sum_{j=1}^n\sum_{k=1}^n\min(t_j,t_k)
+=\frac{T}{n}\sum_{j=1}^n\sum_{k=1}^n\min(j,k).
+\]
+Or \(\sum_{j,k}\min(j,k)=\sum_{m=1}^n\#\{(j,k):\min(j,k)\ge m\}=\sum_{m=1}^n(n-m+1)^2=\sum_{p=1}^n p^2=n(n+1)(2n+1)/6\). Donc
+\[
+\Var\Big(\frac1n\sum_{k=1}^n\BM_{t_k}\Big)
+=T\frac{(n+1)(2n+1)}{6n^2},
+\]
+et la multiplication par \(\sigma^2\) donne la variance annoncée. Le cas \(n=1\) rend \(\sigma_1=\sigma\) et \(b_1=r\), et l'on retrouve le call européen : la formule est cohérente avec le théorème~\ref{thm:bs}.
+
+Soit \(m=\Esp[\ln G_n]\) et \(s^2=\Var(\ln G_n)=\sigma_n^2 T\). Le calcul du théorème~\ref{thm:bs}, appliqué à une variable log-normale quelconque, fournit
+\[
+e^{-rT}\Esp[(G_n-K)_+]
+=e^{-rT}\big(e^{m+s^2/2}\,\mathcal{N}(d_1^G)-K\,\mathcal{N}(d_2^G)\big),
+\]
+avec \(d_2^G=(m-\ln K)/s\) et \(d_1^G=d_2^G+s\). Il reste à identifier le taux ajusté. On vérifie
+\begin{align*}
+b_n-\frac{\sigma_n^2}{2}
+&=r\frac{n+1}{2n}
+-\sigma^2\frac{(n^2-1)+(n+1)(2n+1)}{12n^2}\\
+&=r\frac{n+1}{2n}-\sigma^2\frac{3n(n+1)}{12n^2}
+=\Big(r-\frac{\sigma^2}{2}\Big)\frac{n+1}{2n},
+\end{align*}
+où l'on a utilisé \((n^2-1)+(n+1)(2n+1)=3n(n+1)\). C'est exactement le coefficient de \(T\) dans \(m-\ln S_0\). Donc \(e^{m+s^2/2}=S_0 e^{b_n T}\), et \(d_2^G\) coïncide avec l'expression écrite sous~\eqref{eq:kv-prix}.
+
+La grille retenue exclut \(S_0\). Les constantes~\eqref{eq:kv-moments} sont celles de ce choix ; si une formule imprimée de \citet{kemna1990} moyenne un ensemble de dates différent, c'est le recalcul ci-dessus qui fait foi.
+\end{proof}
+
+\begin{corollary}[Contrôle admissible]
+\label{cor:controle-admissible}
+Sous les hypothèses du théorème~\ref{thm:kv}, \((A_n-K)_+\) et \((G_n-K)_+\) sont de carré intégrable, \(V_0^{\mathrm{geom}}\) est connu par~\eqref{eq:kv-prix}, et
+\[
+\Cov\big((A_n-K)_+,(G_n-K)_+\big)>0.
+\]
+\end{corollary}
+
+\begin{proof}
+Une variable log-normale possède des moments de tous ordres. Or \(0\le(A_n-K)_+\le A_n\le\sum_{k=1}^n S_{t_k}\) et de même pour \(G_n\), donc les deux calls sont de carré intégrable dès que \(\sigma\), \(T\) et \(n\) sont finis.
+
+Reprenons la factorisation de la proposition~\ref{prop:obstruction} : \(A_n=e^{\alpha Z_1}M\) et \(G_n=e^{\alpha Z_1}N\), avec \(\alpha=\sigma\sqrt{T/n}>0\) et \((M,N)\) indépendant de \(Z_1\sim\mathcal{N}(0,1)\), à valeurs dans \((0,\infty)^2\). Le coefficient de \(Z_1\) dans \(\ln G_n\) vaut \(\sigma\sqrt{\Delta t}\cdot n/n=\alpha\), le même que pour l'arithmétique. Conditionnellement à \((M,N)=(m,n_\ast)\), les deux calls sont \(\psi_m(Z_1)\) et \(\psi_{n_\ast}(Z_1)\) où \(\psi_c(z)=(e^{\alpha z}c-K)_+\). Pour tout \(c>0\), \(\psi_c\) est nulle sur un demi-axe et tend vers \(+\infty\) avec \(z\). Si \(Z,Z'\) sont deux copies indépendantes de \(Z_1\),
+\[
+\big(\psi_m(Z)-\psi_m(Z')\big)\big(\psi_{n_\ast}(Z)-\psi_{n_\ast}(Z')\big)\ge 0,
+\]
+et l'événement \(\{Z>\max(\ln(K/m),\ln(K/n_\ast))/\alpha+1,\; Z'<\min(\ln(K/m),\ln(K/n_\ast))/\alpha-1\}\) a une probabilité strictement positive, sur lequel le produit est strictement positif. La covariance conditionnelle est donc strictement positive pour tous \(m,n_\ast>0\). La formule de la covariance totale donne
+\[
+\Cov\big((A_n-K)_+,(G_n-K)_+\big)
+\ge\Esp\big[\Cov\big((A_n-K)_+,(G_n-K)_+\bigm|M,N\big)\big]>0.
+\]
+Le coefficient optimal qui exploite cette covariance est calculé à la section~\ref{sec:p3-ctrl}, pas ici.
+\end{proof}
+
+L'inégalité arithmético-géométrique donne \(G_n\le A_n\), donc \((G_n-K)_+\le(A_n-K)_+\) et \(V_0^{\mathrm{geom}}\le V_0^{\mathrm{arith}}\). Le contrôle est du même côté du strike que la cible, sans lui être égal.
+
+\subsection{L'option à barrière}
+\label{sec:p2-bar}
+
+\begin{definition}[Call down-and-out]
+\label{def:barriere}
+Soit \(B>0\) avec \(B<S_0\). Le call down-and-out continu et sa version discrète, de grille \(t_k=kT/m\), \(k=1,\ldots,m\), ont pour payoffs
+\begin{align*}
+\payoff^{\mathrm{out}}
+&=(S_T-K)_+\,\indic{\big\{\inf_{t\le T}S_t>B\big\}},\\
+\payoff^{\mathrm{out},m}
+&=(S_T-K)_+\,\indic{\big\{\min_{1\le k\le m}S_{t_k}>B\big\}}.
+\end{align*}
+Les prix correspondants sont \(V_0^{\mathrm{out}}=e^{-rT}\Esp[\payoff^{\mathrm{out}}]\) et \(V_0^{\mathrm{out},m}=e^{-rT}\Esp[\payoff^{\mathrm{out},m}]\). Le cas \(m=n\) est autorisé. Dans tout le mémoire on suppose \(B\le K\) : les deux barrières du jeu numérique sont sous le strike.
+\end{definition}
+
+Sur une même trajectoire, l'indicatrice continue est majorée par l'indicatrice discrète : un minimum de grille au-dessus de \(B\) n'interdit pas un franchissement entre deux dates. Donc \(\payoff^{\mathrm{out}}\le\payoff^{\mathrm{out},m}\) et \(V_0^{\mathrm{out}}\le V_0^{\mathrm{out},m}\).
+
+\begin{theorem}[Merton, down-and-out continu, cas \(B\le K\)]
+\label{thm:merton}
+Dans le modèle à coefficients constants, si \(0<B\le K\) et \(B<S_0\), le prix du call down-and-out à surveillance continue et à rebate nul est
+\begin{equation}
+\label{eq:merton}
+\begin{aligned}
+V_0^{\mathrm{out}}
+&=S_0\Big(\mathcal{N}(d_1)-\Big(\frac{B}{S_0}\Big)^{2\lambda}\mathcal{N}(y)\Big)\\
+&\quad-Ke^{-rT}\Big(\mathcal{N}(d_2)-\Big(\frac{B}{S_0}\Big)^{2\lambda-2}\mathcal{N}(y-\sigma\sqrt{T})\Big),
+\end{aligned}
+\end{equation}
+où \(d_1\) et \(d_2\) sont ceux de~\eqref{eq:d12}, \(\lambda=r/\sigma^2+1/2\) et
+\[
+y=\frac{\ln\big(B^2/(S_0 K)\big)+(r+\sigma^2/2)T}{\sigma\sqrt{T}}.
+\]
+\end{theorem}
+
+\begin{proof}[Esquisse, par réflexion]
+La démonstration complète n'est pas rédigée : le principe de réflexion pour le brownien avec drift est admis dans son détail gaussien, et l'on en garde la structure. Posons \(X_t=\ln(S_t/S_0)=(r-\sigma^2/2)t+\sigma\BM_t\), brownien de drift \(r-\sigma^2/2\) et de volatilité \(\sigma\). La barrière sur \(X\) est \(b=\ln(B/S_0)<0\), et le strike devient \(\ln(K/S_0)\ge b\) précisément parce que \(B\le K\). Le payoff actualisé n'est non nul que sur \(\{X_T>\ln(K/S_0)\}\cap\{\inf_{t\le T}X_t>b\}\).
+
+Pour le brownien sans drift, la réflexion à travers \(b\) met les trajectoires issues de \(0\) qui touchent \(b\) en bijection avec les trajectoires issues du point image \(2b\). En exponentielle, ce point image est \(\ln(B^2/S_0)\) : le cours image est \(B^2/S_0\). Le drift détruit l'égalité des probabilités et la remplace par un poids de Cameron--Martin. Ce poids, évalué sur les trajectoires qui touchent la barrière, se simplifie en la puissance \((B/S_0)^{2\lambda-2}\) dans la probabilité risque-neutre, et en la puissance \((B/S_0)^{2\lambda}\) sous la mesure du sous-jacent, celle qui prix le terme \(S_T\). Comme la région d'exercice \(\{S_T>K\}\) est toute entière au-dessus de \(B\), intégrer la densité réfléchie sur \(\{S_T>K\}\) revient à soustraire au call vanille le call image de point de départ \(B^2/S_0\), multiplié par ces puissances. C'est la formule~\eqref{eq:merton}. Elle est due à \citet{merton1973}, dans la partie de l'article consacrée au call \og down-and-out\fg{}. Le cas \(B>K\) demanderait de séparer la région \(B<S_T\) de la région \(K<S_T<B\), vide pour une trajectoire qui n'a pas touché \(B\) ; il n'est pas utilisé.
+\end{proof}
+
+\begin{remark}[Biais de surveillance]
+\label{rem:biais}
+Le prix discret \(V_0^{\mathrm{out},m}\) n'est pas le prix continu : la barrière peut être franchie entre deux dates. \citet{broadie1997} établissent une correction de continuité de la forme \(B\mapsto B\exp(\pm\beta\sigma\sqrt{\Delta t})\), avec \(\beta\approx 0{,}5826\). Cette correction n'est ni démontrée ni codée. La partie~\ref{sec:p4} mesure numériquement l'écart \(V_0^{\mathrm{out},m}-V_0^{\mathrm{out}}\).
+\end{remark}
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[x=0.95cm,y=0.048cm,>=Stealth,font=\small]
+    \draw[->] (0,70) -- (13.1,70) node[below right] {$t$};
+    \draw[->] (0,70) -- (0,132) node[above left] {$S$};
+    \draw[dashed] (0,80) -- (12.35,80) node[right] {$B$};
+    \draw[dotted] (0,100) -- (12.35,100) node[right] {$K$};
+    \draw[gray] (1,103) -- (12,103) node[right,black] {$A_n$};
+    \draw[thick] (0,100) -- (1,108) -- (2,104) -- (3,112) -- (4,98) -- (5,95)
+      -- (6,102) -- (7,90) -- (8,96) -- (9,110) -- (10,107) -- (11,99) -- (12,115);
+    \draw[fill=white] (0,100) circle (1.15pt);
+    \foreach \t/\s in {1/108,2/104,3/112,4/98,5/95,6/102,7/90,8/96,9/110,10/107,11/99,12/115}{
+      \fill (\t,\s) circle (1.15pt);
+      \draw (\t,71.5) -- (\t,76);
+    }
+    \node[below] at (6.5,64) {dates \(t_k=kT/n\), \(S_0\) exclu de \(A_n\)};
+  \end{tikzpicture}
+  \caption{Schéma d'une trajectoire, de la barrière \(B\), du strike \(K\) et du niveau de la moyenne arithmétique sur les dates de constatation. Le point blanc est \(S_0\), exclu de la moyenne. Ce dessin n'est pas une trajectoire simulée et ne représente pas un prix.}
+  \label{fig:schema-barriere}
+\end{figure}
+
+\subsection{Mention du lookback}
+\label{sec:p2-look}
+
+Le lookback flottant, dans sa version call, paie \(S_T-\inf_{t\le T}S_t\). \citet{goldman1979} en donnent une formule fermée, qui n'est pas utilisée ici. Un troisième exotique explicite n'apporterait ni l'obstruction de la proposition~\ref{prop:obstruction} ni le biais de la remarque~\ref{rem:biais}. Le lookback discret souffre d'un biais de surveillance analogue à celui de la barrière, sans fournir la variable de contrôle fermée dont l'asiatique arithmétique a besoin. Il n'est pas développé.
+
+\section{Partie 3 --- Implémentation et algorithmique}
+\label{sec:p3}
+
+Le corps du mémoire contient le pseudocode, pas le listing Python. L'implémentation est en Python~3, avec NumPy et \texttt{numpy.random.Generator}. Une graine fixe le flux. Les antithétiques consomment les mêmes gaussiennes que le naïf, changées de signe. Le contrôle géométrique est calculé sur ces mêmes trajectoires.
+
+\subsection{Simulation exacte du mouvement brownien géométrique}
+\label{sec:p3-sim}
+
+\begin{proposition}[Récurrence exacte]
+\label{prop:recurrence}
+Soit \(0=t_0<\cdots<t_n=T\) une grille déterministe et \((Z_k)_{1\le k\le n}\) des variables \(\mathcal{N}(0,1)\) indépendantes. Dans le modèle du corollaire~\ref{cor:gbm},
+\begin{equation}
+\label{eq:recurrence}
+S_{t_{k+1}}=S_{t_k}\exp\Big(\big(r-\tfrac{\sigma^2}{2}\big)\Delta t_k+\sigma\sqrt{\Delta t_k}\,Z_{k+1}\Big),
+\end{equation}
+où \(\Delta t_k=t_{k+1}-t_k\). La loi de \((S_{t_0},\ldots,S_{t_n})\) est celle de la trajectoire exacte aux dates de la grille.
+\end{proposition}
+
+\begin{proof}
+Le corollaire~\ref{cor:gbm} donne \(S_{t_{k+1}}/S_{t_k}=\exp\big((r-\sigma^2/2)\Delta t_k+\sigma(\BM_{t_{k+1}}-\BM_{t_k})\big)\). L'accroissement \(\BM_{t_{k+1}}-\BM_{t_k}\) est indépendant du passé et de loi \(\mathcal{N}(0,\Delta t_k)\), donc égal en loi à \(\sqrt{\Delta t_k}\,Z_{k+1}\). Les accroissements étant indépendants, le vecteur \((Z_1,\ldots,Z_n)\) l'est aussi. Aucune discrétisation d'Euler n'intervient : le seul biais ultérieur, pour la barrière, sera le biais de surveillance entre les dates.
+\end{proof}
+
+\begin{algorithm}[htbp]
+\caption{SimulationMBG}
+\label{alg:mbg}
+\KwIn{$S_0>0$, $r$, $\sigma>0$, grille $(t_k)_{0\le k\le n}$, entier $N\ge 1$, graine $g$}
+\KwOut{matrice $(S^{(i)}_{t_k})\in\R^{N\times(n+1)}$}
+Initialiser \texttt{Generator} avec la graine $g$\;
+\For{$i\leftarrow 1$ \KwTo $N$}{
+  $S^{(i)}_{t_0}\leftarrow S_0$\;
+  \For{$k\leftarrow 0$ \KwTo $n-1$}{
+    Tirer $Z\sim\mathcal{N}(0,1)$\;
+    $\Delta\leftarrow t_{k+1}-t_k$\;
+    $S^{(i)}_{t_{k+1}}\leftarrow S^{(i)}_{t_k}\exp\big((r-\sigma^2/2)\Delta+\sigma\sqrt{\Delta}\,Z\big)$\;
+  }
+}
+\Return{la matrice $S$}\;
+\end{algorithm}
+
+La complexité est \(O(Nn)\) tirages gaussiens et autant d'exponentielles. Une ligne de la matrice est le schéma de la figure~\ref{fig:schema-barriere}.
+
+\subsection{Monte-Carlo naïf}
+\label{sec:p3-naive}
+
+\begin{proposition}[Estimateur naïf]
+\label{prop:naif}
+Soient \(X^{(1)},\ldots,X^{(N)}\) des répliques indépendantes de \(X=e^{-rT}\payoff\), avec \(\Esp[X^2]<\infty\). La moyenne \(m_N\) est sans biais, de variance \(\Var(X)/N\), et l'intervalle de la proposition~\ref{prop:ic} s'applique. Les calls asiatique et down-and-out du mémoire sont de carré intégrable.
+\end{proposition}
+
+\begin{proof}
+L'absence de biais et la variance sont celles de la proposition~\ref{prop:vitesse}. La convergence de \(s_N^2\) vers \(\Var(X)\) en probabilité suit de la loi des grands nombres appliquée aux \(X_i^2\), qui sont intégrables, et au carré de la moyenne. L'intégrabilité de carré vient de la queue log-normale : \((A_n-K)_+\le\sum_k S_{t_k}\) et \((S_T-K)_+\indic{\{\min_k S_{t_k}>B\}}\le S_T\), et une variable log-normale a un moment d'ordre \(2\).
+\end{proof}
+
+\begin{algorithm}[htbp]
+\caption{MonteCarloNaif}
+\label{alg:naif}
+\KwIn{paramètres du contrat, $N$, niveau $\alpha$, graine $g$}
+\KwOut{$m_N$, $s_N^2$, bornes de l'intervalle}
+$S\leftarrow\mathrm{SimulationMBG}(\ldots,N,g)$\;
+\For{$i\leftarrow 1$ \KwTo $N$}{
+  \eIf{contrat asiatique}{
+    $X^{(i)}\leftarrow e^{-rT}\big(n^{-1}\sum_{k=1}^n S^{(i)}_{t_k}-K\big)_+$\;
+  }{
+    $X^{(i)}\leftarrow e^{-rT}(S^{(i)}_T-K)_+\,\indic{\{\min_{1\le k\le m}S^{(i)}_{t_k}>B\}}$\;
+  }
+}
+$m_N\leftarrow N^{-1}\sum_i X^{(i)}$\ et\ $s_N^2$ variance empirique sans biais\;
+$z\leftarrow z_{1-\alpha/2}$\ par inversion de $\mathcal{N}$, elle-même via $\mathrm{erf}$\;
+\Return{$m_N$, $s_N^2$, $m_N\pm z s_N/\sqrt{N}$}\;
+\end{algorithm}
+
+\subsection{Variables antithétiques}
+\label{sec:p3-anti}
+
+\begin{definition}[Paire antithétique]
+\label{def:anti}
+Soit \(Z\) un vecteur gaussien standard de dimension \(d\) et \(f\) telle que \(X=f(Z)\) soit de carré intégrable. La paire est \(\big(f(Z),f(-Z)\big)\) et l'estimateur de paire est \(\bar X=\big(f(Z)+f(-Z)\big)/2\).
+\end{definition}
+
+\begin{proposition}[Critère de réduction]
+\label{prop:critere-anti}
+Si \(Z\) et \(-Z\) ont la même loi et si \(f(Z)\) est de carré intégrable, alors
+\begin{equation}
+\label{eq:var-anti}
+\Var(\bar X)=\frac12\Big(\Var\big(f(Z)\big)+\Cov\big(f(Z),f(-Z)\big)\Big).
+\end{equation}
+Donc \(\Var(\bar X)\le\Var(f(Z))\) si et seulement si la covariance est négative ou nulle. À \(N\) évaluations de \(f\), soit \(N/2\) paires, la variance de la moyenne des paires est au plus celle de la moyenne naïve de \(N\) termes.
+\end{proposition}
+
+\begin{proof}
+L'identité de variance de la demi-somme et l'égalité des lois de \(Z\) et \(-Z\), qui donne \(\Var(f(-Z))=\Var(f(Z))\), produisent~\eqref{eq:var-anti}. Le signe de \(\Var(f(Z))-\Var(\bar X)\) est celui de \(-\Cov(f(Z),f(-Z))\). Avec \(N/2\) paires indépendantes, la variance de la moyenne vaut \(\Var(\bar X)/(N/2)=(\Var(f(Z))+\Cov)/N\), à comparer à \(\Var(f(Z))/N\).
+\end{proof}
+
+\begin{lemma}[Inégalité de Chebyshev monotone]
+\label{lem:chebyshev}
+Soit \(Z\) une variable aléatoire réelle et soient \(f,g\) de carré intégrable. Si \(f\) et \(g\) sont toutes deux croissantes, \(\Cov(f(Z),g(Z))\ge 0\). Si \(f\) est croissante et \(g\) décroissante, la covariance est négative ou nulle.
+\end{lemma}
+
+\begin{proof}
+Soit \(Z'\) une copie indépendante de \(Z\). Si \(f\) et \(g\) croissent, \(\big(f(Z)-f(Z')\big)\big(g(Z)-g(Z')\big)\ge 0\). En prenant l'espérance,
+\[
+2\Esp[f(Z)g(Z)]-2\Esp[f(Z)]\Esp[g(Z)]\ge 0.
+\]
+Si \(g\) décroît, \(-g\) croît et l'on change le signe.
+\end{proof}
+
+\begin{lemma}[Association]
+\label{lem:association}
+Soient \(Z_1,\ldots,Z_d\) indépendantes et \(f,g:\R^d\to\R\) croissantes en chaque coordonnée, de carré intégrable sur la loi de \(Z=(Z_1,\ldots,Z_d)\). Alors \(\Cov(f(Z),g(Z))\ge 0\).
+\end{lemma}
+
+\begin{proof}
+Pour \(d=1\), c'est le lemme~\ref{lem:chebyshev}. Au rang \(d\), on conditionne par \(Z_d\). À \(z\) fixé, les fonctions partielles restent croissantes en les \(d-1\) premières coordonnées, donc la covariance conditionnelle est positive ou nulle par hypothèse de récurrence, et son espérance aussi. Les espérances conditionnelles \(z\mapsto\Esp[f(Z)\mid Z_d=z]\) et \(z\mapsto\Esp[g(Z)\mid Z_d=z]\) sont croissantes, car augmenter la dernière coordonnée augmente \(f\) et \(g\) à autres coordonnées fixées. Le lemme~\ref{lem:chebyshev} donne une covariance positive ou nulle entre ces deux fonctions de \(Z_d\). La formule de la covariance totale additionne les deux contributions.
+\end{proof}
+
+\begin{proposition}[Cas monotone]
+\label{prop:monotone}
+Si les coordonnées de \(Z\) sont indépendantes, symétriques, et si \(f\) est croissante en chaque coordonnée et de carré intégrable, alors \(\Cov(f(Z),f(-Z))\le 0\). Le call asiatique arithmétique, le call géométrique et le call down-and-out discret sont dans ce cas, comme fonctions des accroissements de la proposition~\ref{prop:recurrence}.
+\end{proposition}
+
+\begin{proof}
+La symétrie et l'indépendance entraînent que \(-Z\) a la même loi que \(Z\). La fonction \(h(z)=-f(-z)\) est croissante en chaque coordonnée : augmenter \(z_i\) diminue \(-z_i\), donc diminue \(f(-z)\) puisque \(f\) croît en cette coordonnée, et changer le signe renverse l'inégalité. Le lemme~\ref{lem:association} appliqué à \(f\) et \(h\) donne \(\Cov(f(Z),-f(-Z))\ge 0\).
+
+Pour l'asiatique, \(S_{t_j}\) croît strictement avec \(Z_k\) dès que \(j\ge k\), et ne dépend pas de \(Z_k\) si \(j<k\). La moyenne arithmétique, la moyenne géométrique et les parties positives associées croissent donc en chaque \(Z_k\). Pour le down-and-out discret, augmenter \(Z_k\) augmente \(S_{t_j}\) pour tout \(j\ge k\) et ne diminue aucun cours de la grille : le minimum croît, l'indicatrice de survie croît, et \((S_T-K)_+\) croît. Le produit de ces deux fonctions positives croît. La proposition~\ref{prop:critere-anti} s'applique aux trois payoffs.
+
+Elle ne quantifie pas le gain. Une indicatrice de barrière continue, qui dépend de toute la trajectoire et non d'un nombre fini d'accroissements, ne rentre pas dans cet énoncé ; ce n'est pas elle que l'on simule. Un up-and-out discret casserait la monotonie, parce qu'un accroissement positif peut faire sortir le contrat. Le down-and-out la conserve. La partie~\ref{sec:p4} mesure le facteur obtenu.
+\end{proof}
+
+\begin{algorithm}[htbp]
+\caption{MonteCarloAntithetique}
+\label{alg:anti}
+\KwIn{mêmes entrées que MonteCarloNaif, budget $N$ pair d'évaluations de $f$}
+\KwOut{moyenne des paires, variance empirique des paires, intervalle}
+Tirer $N/2$ vecteurs gaussiens $Z^{(i)}$, même graine que le naïf\;
+\For{$i\leftarrow 1$ \KwTo $N/2$}{
+  Calculer $f(Z^{(i)})$ et $f(-Z^{(i)})$ par la récurrence~\eqref{eq:recurrence}\;
+  $\bar X^{(i)}\leftarrow\big(f(Z^{(i)})+f(-Z^{(i)})\big)/2$\;
+}
+Estimer la variance sur les $\bar X^{(i)}$, pas sur les $N$ termes bruts\;
+\Return{moyenne, variance des paires, intervalle avec $\sqrt{N/2}$ au dénominateur}\;
+\end{algorithm}
+
+\subsection{Variable de contrôle}
+\label{sec:p3-ctrl}
+
+\begin{definition}[Contrôle géométrique]
+\label{def:controle}
+Soit \(X=e^{-rT}(A_n-K)_+\), \(C=e^{-rT}(G_n-K)_+\) et \(\mu_C=V_0^{\mathrm{geom}}\), connu par le théorème~\ref{thm:kv}. Pour \(\beta\in\R\),
+\[
+Y(\beta)=X-\beta(C-\mu_C).
+\]
+\end{definition}
+
+\begin{proposition}[Coefficient optimal]
+\label{prop:beta}
+Si \(X\) et \(C\) sont de carré intégrable et \(\Var(C)>0\), le coefficient \(\beta^\star=\Cov(X,C)/\Var(C)\) minimise \(\Var(Y(\beta))\), et le minimum vaut \(\Var(X)(1-\rho^2)\) où \(\rho=\Cov(X,C)/\sqrt{\Var(X)\Var(C)}\). Le facteur de réduction de variance est \(1/(1-\rho^2)\). Il n'est infini que si \(\rho=\pm 1\), ce qui exigerait que les deux payoffs soient affines l'un de l'autre, ce qui n'a pas lieu.
+\end{proposition}
+
+\begin{proof}
+On développe \(\Var(Y(\beta))=\Var(X)-2\beta\Cov(X,C)+\beta^2\Var(C)\). C'est un polynôme du second degré en \(\beta\), de dérivée seconde \(2\Var(C)>0\), donc strictement convexe. L'annulation de la dérivée première donne \(\beta^\star\). En reportant,
+\[
+\Var(Y(\beta^\star))=\Var(X)-\frac{\Cov(X,C)^2}{\Var(C)}=\Var(X)(1-\rho^2).
+\]
+Si \(\abs{\rho}=1\), alors \(C\) est affine de \(X\) presque sûrement. Or \(G_n\le A_n\) avec inégalité stricte sur un ensemble de probabilité positive dès que \(\sigma>0\) et \(n\ge 2\), et les parties positives de deux variables qui ne sont pas affines ne le deviennent pas. Le corollaire~\ref{cor:controle-admissible} assure par ailleurs \(\rho>0\).
+\end{proof}
+
+\begin{proposition}[Estimation de \(\beta\)]
+\label{prop:beta-estime}
+Soient \((X_i,C_i)_{1\le i\le N}\) des couples indépendants de même loi. L'estimateur \(Y(\beta^\star)\) est sans biais pour \(\Esp[X]\). L'estimateur qui remplace \(\beta^\star\) par le rapport empirique \(\hat\beta_N\) ne l'est pas en toute généralité. Le biais est d'ordre inférieur à \(N^{-1/2}\) et ne change pas l'intervalle asymptotique \citep{glasserman2003}. Estimer \(\hat\beta\) sur un pilote indépendant, puis le figer, restaure l'absence de biais sur l'échantillon d'estimation.
+\end{proposition}
+
+\begin{proof}
+Comme \(\Esp[C-\mu_C]=0\), on a \(\Esp[Y(\beta^\star)]=\Esp[X]\) pour tout \(\beta^\star\) déterministe, en particulier pour le coefficient optimal. Si \(\hat\beta_N\) est calculé sur les mêmes couples,
+\[
+\frac1N\sum_{i=1}^N Y_i(\hat\beta_N)
+=\frac1N\sum_{i=1}^N Y_i(\beta^\star)
+-(\hat\beta_N-\beta^\star)\frac1N\sum_{i=1}^N(C_i-\mu_C).
+\]
+Le premier terme est la moyenne sans biais. Sous un moment d'ordre \(4\), disponible ici parce que les calls sont des fonctions lipschitziennes de log-normales, \(\hat\beta_N-\beta^\star=O_p(N^{-1/2})\) et la moyenne des \((C_i-\mu_C)\) est du même ordre. Leur produit est \(O_p(N^{-1})\). Un terme de cet ordre a une espérance \(O(1/N)\) dès que le produit est uniformément intégrable, ce qui suit des moments d'ordre \(4\). Cette espérance est \(o(N^{-1/2})\), donc négligeable devant l'écart-type de la moyenne, qui est d'ordre \(N^{-1/2}\). L'intervalle de la proposition~\ref{prop:ic}, centré sur la moyenne des \(Y_i(\hat\beta_N)\) et de largeur proportionnelle à l'écart-type empirique, garde la couverture asymptotique \(1-\alpha\). Ce développement est une esquisse : ce n'est pas un théorème limite complet.
+
+Si \(\hat\beta\) est calculé sur un échantillon indépendant puis figé, il est mesurable par rapport à une tribu indépendante des \(Y_i\), et l'espérance conditionnelle de la moyenne des \(Y_i(\hat\beta)\) vaut \(\Esp[X]\). L'algorithme autorise les deux modes. Les chiffres de la partie~\ref{sec:p4} utilisent le mode empirique, sur l'échantillon d'estimation.
+\end{proof}
+
+\begin{algorithm}[htbp]
+\caption{MonteCarloControle}
+\label{alg:ctrl}
+\KwIn{paramètres de l'asiatique, $N$, $\alpha$, graine, mode $\beta\in\{\mathrm{pilote},\mathrm{empirique}\}$}
+\KwOut{$\hat\beta$, moyenne des $Y_i$, variance résiduelle, intervalle, $\hat\rho$}
+Calculer $\mu_C$ par la formule~\eqref{eq:kv-prix}\;
+\eIf{mode pilote}{
+  Tirer un échantillon indépendant de taille $N_0$, estimer $\hat\beta$, le figer\;
+  Tirer $N$ trajectoires nouvelles avec la graine d'estimation\;
+}{
+  Tirer $N$ trajectoires\;
+  $\hat\beta\leftarrow\widehat{\Cov}(X,C)/\widehat{\Var}(C)$, centrages empiriques\;
+}
+$Y_i\leftarrow X_i-\hat\beta(C_i-\mu_C)$\;
+\Return{moyenne des $Y_i$, variance empirique, intervalle, $\hat\beta$, $\hat\rho$}\;
+\end{algorithm}
+
+Le contrôle n'est pas proposé pour la barrière. Le prix continu de Merton n'est pas une variable aléatoire simulée sur la trajectoire discrète : le soustraire introduirait le biais de surveillance dans l'estimateur.
+
+La combinaison antithétiques et contrôle, retenue dans le tableau de la section~\ref{sec:p4-arith}, applique la définition~\ref{def:controle} aux moyennes de paires : sur chaque branche on calcule les deux calls, on moyenne la paire, puis on estime \(\beta\) sur ces paires. Ce n'est pas un théorème supplémentaire. À budget \(N\), on dispose de \(N/2\) paires.
+
+\subsection{Échantillonnage préférentiel pour la barrière}
+\label{sec:p3-is}
+
+\begin{definition}[Drift constant et poids]
+\label{def:is}
+Pour \(\theta\in\R\), soit \(\QQ_\theta\) la mesure sous laquelle \(\BM^\theta_t=\BM_t-\theta t\) est un mouvement brownien. Le poids
+\begin{equation}
+\label{eq:poids}
+L_T=\exp\big(-\theta\BM^\theta_T-\theta^2 T/2\big)
+\end{equation}
+est écrit sur le brownien simulé, celui qui n'inclut pas le drift \(\theta\). Sous \(\QQ_\theta\), le sous-jacent suit la récurrence~\eqref{eq:recurrence} avec le taux \(r+\theta\sigma\) à la place de \(r\).
+\end{definition}
+
+\begin{theorem}[Girsanov, drift constant]
+\label{thm:girsanov}
+Si \(\theta\) est une constante déterministe et \(T<\infty\), la condition de Novikov est satisfaite, \(\QQ_\theta\sim\QQ\), et \(\BM^\theta\) est un mouvement brownien sous \(\QQ_\theta\). La dérivée de Radon--Nikodym vaut
+\[
+\frac{\mathrm{d}\QQ_\theta}{\mathrm{d}\QQ}\Big|_{\cF_T}
+=\exp\big(\theta\BM_T-\theta^2 T/2\big),
+\]
+où \(\BM\) est le brownien sous \(\QQ\), et \(L_T=\mathrm{d}\QQ/\mathrm{d}\QQ_\theta\) coïncide avec~\eqref{eq:poids}.
+\end{theorem}
+
+\begin{proof}
+Le noyau de Girsanov est le processus constant \(\varphi_s=\theta\). La condition de Novikov s'écrit
+\[
+\Esp\Big[\exp\Big(\frac12\int_0^T\varphi_s^2\,\mathrm{d}s\Big)\Big]
+=\Esp\big[\exp(\theta^2 T/2)\big]
+=\exp(\theta^2 T/2)<\infty,
+\]
+puisque l'intégrande est déterministe et bornée sur \([0,T]\). L'exponentielle locale est donc une martingale, la mesure \(\QQ_\theta\) définie par la densité \(\exp(\theta\BM_T-\theta^2 T/2)\) est équivalente à \(\QQ\), et \(\BM_t-\theta t\) est un \(\QQ_\theta\)-brownien. La réciproque de la densité est
+\[
+\frac{\mathrm{d}\QQ}{\mathrm{d}\QQ_\theta}
+=\exp\big(-\theta\BM_T+\theta^2 T/2\big).
+\]
+Comme \(\BM_T=\BM^\theta_T+\theta T\) sous la décomposition du théorème,
+\[
+\exp\big(-\theta(\BM^\theta_T+\theta T)+\theta^2 T/2\big)
+=\exp\big(-\theta\BM^\theta_T-\theta^2 T/2\big),
+\]
+ce qui est \(L_T\). La démonstration du théorème de Girsanov dans le cas d'un noyau non constant est citée, non reprise \citep{glasserman2003}.
+\end{proof}
+
+\begin{proposition}[Estimateur sans biais]
+\label{prop:is-sans-biais}
+Si \(\Esp[\abs{\payoff}]<\infty\) et si \(\theta\) est constant, alors \(\Esp[\payoff]=\Esp_\theta[\payoff\, L_T]\). La moyenne empirique des payoffs repondérés est sans biais pour le prix actualisé. La variance peut augmenter si \(\theta\) est mal choisi : ce n'est pas un théorème de réduction automatique. Le choix de \(\theta\) est empirique, par pilote sur une grille finie ; ce n'est pas un drift optimal au sens des grandes déviations.
+\end{proposition}
+
+\begin{proof}
+L'identité \(\Esp[\payoff]=\Esp_\theta[\payoff\, L_T]\) est la définition de la densité \(L_T=\mathrm{d}\QQ/\mathrm{d}\QQ_\theta\), applicable parce que le théorème~\ref{thm:girsanov} donne une martingale de densité et non une martingale locale seulement. La moyenne empirique sous \(\QQ_\theta\) est donc sans biais dès que \(\theta\) est choisi indépendamment de cet échantillon.
+
+Il reste à identifier \(L_T\) au produit des rapports de densités gaussiennes, sur une grille de pas \(\Delta t=T/m\). Sous \(\QQ_\theta\) on tire \(Z_k^\circ\sim\mathcal{N}(0,1)\) et l'on met le taux \(r+\theta\sigma\) dans~\eqref{eq:recurrence}. Cela revient à décaler l'accroissement standard de \(m_k=\theta\sqrt{\Delta t}\). Le rapport de la densité \(\mathcal{N}(0,1)\) à la densité \(\mathcal{N}(m_k,1)\), évalué au point simulé décalé, vaut pour une coordonnée
+\[
+\exp\big(-m_k Z_k^\circ-m_k^2/2\big).
+\]
+Le produit sur \(k=1,\ldots,m\) est
+\[
+\exp\Big(-\theta\sum_{k=1}^m\sqrt{\Delta t}\,Z_k^\circ-\theta^2 T/2\Big),
+\]
+car \(\sum_k m_k^2/2=\theta^2 T/2\) et \(\sum_k\sqrt{\Delta t}\,Z_k^\circ=\BM^\theta_T\). C'est exactement~\eqref{eq:poids}. Les deux écritures désignent le même poids.
+\end{proof}
+
+\begin{algorithm}[htbp]
+\caption{ChoixDriftPilote}
+\label{alg:pilote}
+\KwIn{paramètres de la barrière, grille finie $\Theta\subset\R$, taille $N_0\ll N$, graine distincte de l'échantillon final}
+\KwOut{$\theta^\star\in\Theta$ minimisant la variance empirique pilote}
+Tirer une fois $N_0$ vecteurs gaussiens, communs à tous les $\theta$\;
+\For{chaque $\theta\in\Theta$}{
+  Simuler les trajectoires avec le taux $r+\theta\sigma$\;
+  Pondérer par $L_T$ de~\eqref{eq:poids} et calculer la variance empirique des payoffs actualisés\;
+}
+\Return{l'argmin sur $\Theta$, puis figer ce $\theta^\star$}\;
+\end{algorithm}
+
+Si le minimum est au bord de la grille, on étend \(\Theta\) du même pas et l'on recalcule. Les variables communes rendent les variances comparables ; elles ne biaisent pas l'échantillon final, qui est tiré ensuite avec une autre graine.
+
+\begin{algorithm}[htbp]
+\caption{EchantillonnagePreferentielBarriere}
+\label{alg:is}
+\KwIn{paramètres de la barrière, $\theta$ figé, $N$, $\alpha$, graine}
+\KwOut{moyenne des payoffs repondérés, variance empirique, intervalle}
+\For{$i\leftarrow 1$ \KwTo $N$}{
+  Tirer $(Z_k)$ et poser $\BM^{\theta,(i)}_T\leftarrow\sum_k\sqrt{\Delta t}\,Z_k$\;
+  Simuler $S^{(i)}$ par~\eqref{eq:recurrence} avec le taux $r+\theta\sigma$\;
+  $L^{(i)}\leftarrow\exp\big(-\theta\BM^{\theta,(i)}_T-\theta^2 T/2\big)$\;
+  $X^{(i)}\leftarrow e^{-rT}(S^{(i)}_T-K)_+\,\indic{\{\min_k S^{(i)}_{t_k}>B\}}\,L^{(i)}$\;
+}
+\Return{moyenne, variance empirique, intervalle au niveau $\alpha$}\;
+\end{algorithm}
+
+\subsection{Complexité et efficacité}
+\label{sec:p3-eff}
+
+\begin{proposition}[Efficacité]
+\label{prop:efficacite}
+Soit un estimateur sans biais, ou asymptotiquement sans biais au sens de la proposition~\ref{prop:beta-estime}, de variance unitaire \(\gamma^2\) par réplique et de temps moyen \(\tau\) par réplique. Son efficacité est \(\mathcal{E}=1/(\gamma^2\tau)\). À budget de temps \(T_{\mathrm{cpu}}\) fixé, la variance de la moyenne vaut \(1/(\mathcal{E}\, T_{\mathrm{cpu}})\). Le facteur rapporté dans la partie~\ref{sec:p4} est \(\mathcal{E}/\mathcal{E}_{\text{naïf}}\).
+\end{proposition}
+
+\begin{proof}
+Avec \(n\) répliques, la variance de la moyenne est \(\gamma^2/n\) et le temps total est \(n\tau\), donc la variance de la moyenne vaut \(\gamma^2\tau/T_{\mathrm{cpu}}\). L'efficacité est l'inverse de ce produit. Le rapport des efficacités est donc le rapport des produits \(\gamma^2\tau\), pris dans l'ordre naïf sur méthode. Pour les antithétiques, la réplique est la paire : \(\gamma^2\) est la variance de \(\bar X\) et \(\tau\) le temps de calculer la paire. À nombre \(N\) d'évaluations du payoff égal, le même rapport se lit sur les variances des moyennes multipliées par les temps totaux.
+\end{proof}
+
+\begin{table}[htbp]
+  \centering
+  \caption{Coût par réplique et variance unitaire. Les ordres de temps comptent les évaluations du payoff ; les variances sont celles des termes qui entrent dans la moyenne.}
+  \label{tab:efficacite}
+  \begin{tabular}{lll}
+    \toprule
+    Méthode & Temps par réplique & Variance unitaire \\
+    \midrule
+    Naïf & \(O(n)\) ou \(O(m)\) & \(\gamma^2\) \\
+    Antithétique & \(O(n)\) pour une paire & \((\gamma^2+\Cov)/2\) \\
+    Contrôle géométrique & \(O(n)\), même ordre & \(\gamma^2(1-\rho^2)\) \\
+    Échantillonnage préférentiel & \(O(m)\) et \(O(1)\) pour \(L_T\) & dépend de \(\theta\), non explicite \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\section{Partie 4 --- Résultats numériques}
+\label{sec:p4}
+
+Tous les chiffres de cette partie sortent des scripts \texttt{pricing.py} et \texttt{run\_experiments.py}, placés dans le dossier \texttt{scripts} joint au mémoire. Les formules fermées sont évaluées avec \(\mathcal{N}\) via \(\mathrm{erf}\). Les courbes sont les fichiers PDF produits par ces scripts.
+
+\subsection{Protocole expérimental}
+\label{sec:p4-proto}
+
+Le jeu est fixé : \(S_0=K=100\), \(r=0{,}05\), \(\sigma=0{,}20\), \(T=1\), asiatique à \(n=12\) dates, barrières \(B=80\) et \(B=60\), surveillance de référence \(m=12\), puis \(m\in\{52,252\}\) pour le biais. Les budgets sont \(N\in\{10^3,10^4,10^5,10^6\}\), le niveau est \(\alpha=0{,}05\), et le quantile calculé vaut \(z_{0{,}975}=1{,}960\). La graine maître est \(g=2026\). L'asiatique, ses antithétiques et son contrôle partagent le tableau de gaussiennes de graine \(g\), par préfixes emboîtés : l'échantillon de taille \(N\) est le début de celui de taille \(10^6\). Le call européen de contrôle utilise la graine \(g+1\). Pour chaque barrière, le flux naïf a la graine \(g+B\), le pilote la graine \(g+10B\), et l'échantillon préférentiel la graine \(g+10B+1\). Le pilote compte \(N_0=10^4\) trajectoires et la grille initiale
+\[
+\Theta=\{-1{,}5;-1{,}2;-0{,}9;-0{,}6;-0{,}3;0;0{,}3;0{,}6;0{,}9;1{,}2;1{,}5\}.
+\]
+Le minimum n'a pas été au bord, la grille n'a pas été étendue. Les temps sont des médianes de sept exécutions autonomes, après un appel d'échauffement : chaque méthode retire ses propres gaussiennes. Les prix, eux, restent ceux du flux partagé. Le générateur est celui de NumPy~2.4.4.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Paramètres du protocole. Les prix fermés sont les sorties des formules, pas des cibles ajustées.}
+  \label{tab:protocole}
+  \small
+  \begin{tabular}{ll}
+    \toprule
+    Donnée & Valeur \\
+    \midrule
+    \(S_0\), \(K\), \(r\), \(\sigma\), \(T\) & \(100\), \(100\), \(0{,}05\), \(0{,}20\), \(1\) \\
+    Dates asiatiques, graine maître & \(n=12\), \(g=2026\) \\
+    Barrières et surveillance & \(B\in\{80,60\}\), \(m\in\{12,52,252\}\) \\
+    Budgets, niveau & \(N\le 10^6\), \(\alpha=0{,}05\) \\
+    Pilote & \(N_0=10^4\), onze valeurs de \(\theta\) \\
+    Call européen fermé & \(10{,}4506\) \\
+    Call géométrique fermé & \(5{,}9402\) \\
+    \(\Esp[A_{12}]\) & \(102{,}756\) \\
+    Down-and-out continu, \(B=80\) & \(10{,}3513\) \\
+    Down-and-out continu, \(B=60\) & \(10{,}4506\) \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+Le prix continu à \(B=60\) coïncide avec le call vanille à mieux que \(10^{-6}\) près.
+À ce niveau, la barrière continue ne retire presque rien.
+Les trois contrôles de code, à \(N=10^6\), sont les suivants.
+
+Le Monte-Carlo du call européen vaut \(10{,}4539\), demi-largeur \(0{,}0288\).
+Il va de \(10{,}4251\) à \(10{,}4828\), et contient le prix fermé \(10{,}4506\).
+
+Le Monte-Carlo naïf du call géométrique, sur les trajectoires de l'asiatique, vaut \(5{,}9338\), demi-largeur \(0{,}0162\). L'intervalle \([5{,}9176;5{,}9500]\) contient le prix de Kemna--Vorst \(5{,}9402\).
+
+La moyenne simulée de \(A_{12}\) vaut \(102{,}738\), demi-largeur \(0{,}025\). L'intervalle contient \(\Esp[A_{12}]=102{,}756\). L'identité de la proposition~\ref{prop:esperance-moyenne} est donc vérifiée, et elle reste distincte du prix du call.
+
+Pour la barrière, le contrôle n'est pas un recouvrement à \(m\) fini : l'écart au prix continu est le biais de surveillance, et l'on demande seulement qu'il diminue lorsque \(m\) augmente. C'est l'objet de la section~\ref{sec:p4-bar}.
+
+\subsection{Cas asiatique arithmétique}
+\label{sec:p4-arith}
+
+Le tableau~\ref{tab:asiatique} compare les quatre estimateurs à \(N=10^6\) évaluations du payoff. Pour les deux méthodes antithétiques, \(s_N\) est l'écart-type des \(N/2\) paires et la demi-largeur divise par \(\sqrt{N/2}\). Le rapport de variance est celui des variances des moyennes, à \(N\) égal. L'efficacité divise ce rapport par le rapport des temps.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Call asiatique arithmétique, \(N=10^6\), \(\alpha=0{,}05\). Temps médians en secondes. Le rapport de variance et l'efficacité sont relatifs au naïf.}
+  \label{tab:asiatique}
+  \footnotesize
+  \setlength{\tabcolsep}{3.5pt}
+  \begin{tabular}{lrrrrrrr}
+    \toprule
+    Méthode & Prix & \(s_N\) & Demi-largeur & Var. & Temps & Eff. & \(\hat\rho\) \\
+    \midrule
+    Naïf & 6,1496 & 8,527 & 0,0167 & 1 & 0,305 & 1 & --- \\
+    Antithétiques & 6,1595 & 4,182 & 0,0116 & 2,08 & 0,241 & 2,63 & --- \\
+    Contrôle & 6,1562 & 0,2367 & 0,000464 & 1\,298 & 0,317 & 1\,250 & 0,999615 \\
+    Anti.\ + contrôle & 6,1558 & 0,1747 & 0,000484 & 1\,191 & 0,235 & 1\,544 & 0,999127 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+Les coefficients estimés valent \(\hat\beta=1{,}0315\) pour le contrôle et \(\hat\beta=1{,}0273\) pour la combinaison. Le facteur \(1/(1-\hat\rho^2)\) du contrôle vaut \(1\,298\), égal au rapport de variance observé : l'identité de la proposition~\ref{prop:beta} est réalisée sur l'échantillon. Sur les paires, \(1/(1-\hat\rho^2)=573\) ; multiplié par le facteur antithétique \(2{,}08\), on retrouve le rapport \(1\,191\) de la combinaison au naïf.
+
+À \(N\) fixé, la demi-largeur la plus petite est celle du contrôle seul. La combinaison est très proche, un peu plus large, parce qu'elle moyenne \(N/2\) termes au lieu de \(N\). Elle est en revanche plus rapide : un seul vecteur gaussien alimente deux branches. L'efficacité, qui tient compte du temps, la place devant, \(1\,544\) contre \(1\,250\). Les antithétiques seules gagnent un facteur \(2{,}08\) en variance et \(2{,}63\) en efficacité. Le même ordre est déjà lisible à \(N=10^5\) : rapports de variance \(2{,}08\), \(1\,317\) et \(1\,193\), efficacités \(2{,}78\), \(1\,343\) et \(1\,512\).
+
+Le prix retenu est celui du contrôle à \(N=10^6\), soit \(6{,}1562\) avec demi-largeur \(4{,}64\times 10^{-4}\). L'intervalle naïf \([6{,}133;6{,}166]\) le contient, de même que l'intervalle antithétique. L'écart entre contrôle et combinaison, \(4\times 10^{-4}\), est de l'ordre de la demi-largeur : le biais de \(\hat\beta\), d'ordre \(1/N\) d'après la proposition~\ref{prop:beta-estime}, ne se sépare pas du bruit à ce budget. Le prix géométrique fermé \(5{,}9402\) est inférieur, comme le demande l'inégalité \(G_n\le A_n\).
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.86\textwidth]{figures/asiatique-ic-versus-n.pdf}
+  \caption{Demi-largeur à \(95\,\%\) en fonction de \(N\), échelles logarithmiques. Les deux contrôles resteraient illisibles sur un axe linéaire. La pente de référence est celle de la figure~\ref{fig:asiatique-loglog}.}
+  \label{fig:asiatique-ic}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.86\textwidth]{figures/asiatique-loglog.pdf}
+  \caption{Mêmes demi-largeurs en échelle log-log. La droite pointillée a la pente \(-1/2\) et passe par le point naïf à \(N=10^3\).}
+  \label{fig:asiatique-loglog}
+\end{figure}
+
+Les pentes des régressions de \(\ln(\text{demi-largeur})\) sur \(\ln N\), quatre points, valent \(-0{,}502\) pour le naïf, \(-0{,}505\) pour les antithétiques, \(-0{,}512\) pour le contrôle et \(-0{,}522\) pour la combinaison. La pente naïve est celle de la proposition~\ref{prop:vitesse}. L'écart de la combinaison vient du petit nombre de points et du fait que \(\hat\beta\) est réestimé à chaque \(N\) : à \(N=10^3\), la demi-largeur du contrôle est déjà très petite et un peu plus bruitée. Ce n'est pas une erreur de variance de paires, qui aurait cassé la pente du seul estimateur antithétique. Les quatre courbes restent parallèles à la référence.
+
+Obtenir par le naïf la demi-largeur \(4{,}64\times 10^{-4}\) du contrôle demanderait un facteur \(1\,298\) sur \(N\), soit environ \(1{,}3\times 10^9\) trajectoires. Le rapport des temps à précision égale est l'efficacité relative. C'est le sens pratique du tableau~\ref{tab:asiatique}.
+
+\subsection{Cas barrière}
+\label{sec:p4-bar}
+
+Le tableau~\ref{tab:barriere} porte sur \(m=12\) et \(N=10^6\). La probabilité de toucher du naïf est l'indicatrice non pondérée, sous \(\QQ\). Celle de l'échantillonnage préférentiel est la moyenne des indicatrices repondérées par \(L_T\), qui estime la même probabilité. Les deux concordent.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Call down-and-out discret, \(m=12\), \(N=10^6\). Prix continu : \(10{,}3513\) si \(B=80\), \(10{,}4506\) si \(B=60\).}
+  \label{tab:barriere}
+  \footnotesize
+  \setlength{\tabcolsep}{3.2pt}
+  \begin{tabular}{llrrrrrr}
+    \toprule
+    \(B\) & Méthode & Toucher & Prix & Demi-largeur & Var. & Eff. & \(\theta\) \\
+    \midrule
+    80 & Naïf & 0,1666 & 10,4278 & 0,0289 & 1 & 1 & --- \\
+    80 & Antithétiques & 0,1670 & 10,4106 & 0,0205 & 1,99 & 2,78 & --- \\
+    80 & Éch.\ préférentiel & 0,1667 & 10,4184 & 0,0095 & 9,21 & 8,24 & 1,2 \\
+    60 & Naïf & 0,00457 & 10,4436 & 0,0289 & 1 & 1 & --- \\
+    60 & Antithétiques & 0,00458 & 10,4569 & 0,0204 & 2,00 & 2,73 & --- \\
+    60 & Éch.\ préférentiel & 0,00462 & 10,4363 & 0,0095 & 9,30 & 8,35 & 1,2 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+Le pilote retient \(\theta^\star=1{,}2\) pour les deux barrières. La figure~\ref{fig:barriere-theta} est la variance empirique sur le pilote de taille \(N_0=10^4\), à gaussiennes communes. Pour \(B=80\), cette variance vaut \(15\,249\) en \(\theta=-1{,}5\), \(217\) en \(\theta=0\), \(23{,}4\) en \(\theta=1{,}2\) et \(35{,}2\) en \(\theta=1{,}5\). Pour \(B=60\), les quatre valeurs sont \(5\,808\), \(218\), \(23{,}2\) et \(35{,}0\). Le drift négatif, qui pousse le sous-jacent vers la barrière, multiplie la variance par plusieurs dizaines. Le minimum est intérieur, et le point \(\theta=1{,}5\) est déjà moins bon que \(\theta=1{,}2\). La proposition~\ref{prop:is-sans-biais} est illustrée des deux côtés : un \(\theta\) bien choisi réduit la variance, un \(\theta\) mal choisi l'augmente.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.86\textwidth]{figures/barriere-is-versus-theta.pdf}
+  \caption{Variance empirique pilote du payoff repondéré, \(N_0=10^4\), en fonction de \(\theta\). Ordonnée logarithmique. Le point marqué est le minimum retenu, \(\theta=1{,}2\), pour chaque barrière.}
+  \label{fig:barriere-theta}
+\end{figure}
+
+Le facteur de variance final, sur l'échantillon frais de taille \(10^6\), vaut \(9{,}21\) pour \(B=80\) et \(9{,}30\) pour \(B=60\). L'efficacité, le temps préférentiel étant d'environ \(1{,}11\) fois le temps naïf, vaut \(8{,}24\) et \(8{,}35\). Les antithétiques gagnent un facteur \(2{,}0\) en variance et environ \(2{,}7\) en efficacité, parce que la paire coûte moins cher qu'un second tirage. Ce gain est celui que la proposition~\ref{prop:monotone} autorise pour le down-and-out discret ; il n'est pas nul, il n'est pas non plus du même ordre que le contrôle géométrique de l'asiatique.
+
+Les demi-largeurs naïves sont presque égales, \(0{,}0289\) et \(0{,}0288\), et les prix sont tous proches du call vanille \(10{,}4506\). La probabilité de toucher passe de \(16{,}7\,\%\) à \(0{,}46\,\%\), mais la variance du payoff reste celle du call : les trajectoires qui contribuent sont celles qui finissent dans la monnaie. Le drift \(\theta=1{,}2\) les favorise, qu'elles risquent ou non de toucher \(B\). L'échantillonnage préférentiel gagne donc autant sur les deux barrières. Il ne s'agit pas d'un régime de grand événement rare de knock-out, pour lequel le prix serait petit devant sa demi-largeur. À \(B=60\), le knock-out est rare et le prix en est à peine changé.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.88\textwidth]{figures/barriere-biais-monitoring.pdf}
+  \caption{Écart entre le prix discret estimé et la formule continue, avec la demi-largeur à \(95\,\%\) en barre d'erreur. Estimateur retenu : échantillonnage préférentiel, \(N=10^6\), \(\theta=1{,}2\).}
+  \label{fig:barriere-biais}
+\end{figure}
+
+La méthode retenue pour le biais est l'échantillonnage préférentiel, qui a la plus petite demi-largeur à \(N=10^6\). Pour \(m\in\{52,252\}\), un pilote de graine \(g+10000+m+B\) a de nouveau sélectionné \(\theta=1{,}2\), figé ensuite sur un échantillon frais. Le tableau~\ref{tab:biais} et la figure~\ref{fig:barriere-biais} donnent l'écart au prix continu.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Biais de surveillance. Écart = prix Monte-Carlo discret moins prix continu de Merton. \(N=10^6\).}
+  \label{tab:biais}
+  \small
+  \begin{tabular}{lrrrr}
+    \toprule
+    \(m\) & Prix \(B=80\) & Écart & Prix \(B=60\) & Écart \\
+    \midrule
+    12 & 10,4184 $\pm$ 0,0095 & 0,0670 & 10,4363 $\pm$ 0,0095 & $-0{,}0143$ \\
+    52 & 10,3849 $\pm$ 0,0096 & 0,0335 & 10,4525 $\pm$ 0,0094 & 0,0019 \\
+    252 & 10,3784 $\pm$ 0,0096 & 0,0271 & 10,4539 $\pm$ 0,0094 & 0,0033 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+Pour \(B=80\), l'écart vaut \(0{,}067\), puis \(0{,}034\), puis \(0{,}027\). Aucun des trois intervalles ne contient le prix continu \(10{,}3513\) : l'intervalle décrit l'erreur statistique autour du prix discret, pas le biais de surveillance. Le signe est celui attendu, le prix discret est plus haut, et la probabilité de toucher repondérée croît avec \(m\), de \(0{,}167\) à \(0{,}195\) puis \(0{,}208\). Le passage de \(m=12\) à \(m=52\) divise l'écart par deux, ce qui est l'ordre de \(\sqrt{\Delta t}\). De \(m=52\) à \(m=252\), la baisse est plus faible et reste compatible, à une demi-largeur près, avec une décroissance en \(\sqrt{\Delta t}\). Au pas journalier, le biais \(0{,}027\) est encore environ trois demi-largeurs : la surveillance quotidienne n'a pas rejoint la formule continue. C'est précisément le régime où la correction de \citet{broadie1997} serait une seconde référence ; elle n'est pas calculée ici.
+
+Pour \(B=60\), l'écart est de l'ordre de la demi-largeur. À \(m=12\), l'intervalle préférentiel \([10{,}4268;10{,}4458]\) tombe sous le prix continu \(10{,}4506\). Les intervalles naïf et antithétique du tableau~\ref{tab:barriere}, plus larges, le contiennent, et les intervalles à \(m=52\) et \(m=252\) le contiennent aussi. Les écarts \(0{,}0019\) et \(0{,}0033\) ne se distinguent pas de zéro. On ne mesure donc pas de biais de surveillance à \(B=60\) : le prix continu est déjà le prix vanille, la probabilité de toucher reste voisine de \(0{,}5\,\%\), et l'inégalité \(V_0^{\mathrm{out},m}\ge V_0^{\mathrm{out}}\) porte sur les espérances, non sur une réalisation de l'estimateur. Le point \(m=12\) situé sous la référence est une réalisation basse, pas un prix discret inférieur au prix continu.
+
+\subsection{Synthèse comparative}
+\label{sec:p4-synthese}
+
+\begin{table}[htbp]
+  \centering
+  \caption{Facteurs à \(N=10^6\) évaluations du payoff. Le rapport de temps est le temps de la méthode divisé par le temps naïf. L'efficacité est le rapport des variances des moyennes divisé par ce rapport de temps.}
+  \label{tab:synthese}
+  \small
+  \begin{tabular}{llrrr}
+    \toprule
+    Contrat & Méthode & Variance & Temps & Efficacité \\
+    \midrule
+    Asiatique & Antithétiques & 2,08 & 0,79 & 2,63 \\
+    Asiatique & Contrôle & 1\,298 & 1,04 & 1\,250 \\
+    Asiatique & Anti.\ + contrôle & 1\,191 & 0,77 & 1\,544 \\
+    Barrière \(B=80\) & Antithétiques & 1,99 & 0,72 & 2,78 \\
+    Barrière \(B=80\) & Éch.\ préférentiel & 9,21 & 1,12 & 8,24 \\
+    Barrière \(B=60\) & Antithétiques & 2,00 & 0,73 & 2,73 \\
+    Barrière \(B=60\) & Éch.\ préférentiel & 9,30 & 1,11 & 8,35 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.92\textwidth]{figures/synthese-efficacite.pdf}
+  \caption{Efficacité relative à \(N=10^6\). Deux échelles, parce que le contrôle asiatique et la barrière ne sont pas du même ordre. La droite horizontale est le Monte-Carlo naïf, d'efficacité \(1\).}
+  \label{fig:synthese-efficacite}
+\end{figure}
+
+Les deux contrats ne se classent pas sur la même échelle. Pour l'asiatique, le schéma est exact : l'intervalle de confiance est une erreur statistique pure. Le contrôle géométrique, porté par une corrélation \(0{,}999615\), réduit la variance d'un facteur voisin de \(1\,300\). Les antithétiques apportent un facteur voisin de \(2\). À précision égale, le temps suit l'inverse de l'efficacité : la combinaison antithétiques et contrôle est la plus économe, le contrôle seul est presque aussi précis à \(N\) fixé et un peu plus lent, le naïf ne rejoint la demi-largeur du contrôle qu'avec environ mille fois plus de trajectoires.
+
+Pour la barrière, la variance et le biais de surveillance sont des erreurs de natures différentes. L'échantillonnage préférentiel à \(\theta=1{,}2\) divise la variance par environ \(9\) pour les deux niveaux de barrière, et un drift négatif la dégrade fortement. Les antithétiques divisent la variance par \(2\). Aucune de ces réductions ne corrige l'écart au prix continu. À \(B=80\), cet écart reste hors de l'intervalle de \(m=12\) jusqu'à \(m=252\). À \(B=60\), il est déjà plus petit que le bruit. Resserrer l'intervalle sans augmenter \(m\) estime mieux le prix discret, et laisse le prix continu à sa place de référence biaisée. Le Monte-Carlo naïf suffit lorsque la demi-largeur de quelques centièmes, obtenue à \(N=10^6\), est l'ordre de grandeur que l'on tolère, et lorsqu'on ne cherche pas à séparer le biais de surveillance.
+
+\section{Conclusion}
+\label{sec:concl}
+
+\subsection{Bilan}
+\label{sec:concl-bilan}
+
+Trois prix sont fermés. Le call européen vaut \(10{,}4506\). Le call asiatique géométrique, sur la grille qui exclut \(S_0\), vaut \(5{,}9402\), par le calcul de moyenne et de variance de \(\ln G_n\) puis par la formule de Black--Scholes ajustée. Le call down-and-out continu vaut \(10{,}3513\) si \(B=80\) et coïncide avec le call européen si \(B=60\). Le call asiatique arithmétique n'est pas log-normal ; son prix estimé par le contrôle géométrique, à un million de trajectoires, est \(6{,}1562\), demi-largeur \(4{,}64\times 10^{-4}\).
+
+Le critère qui départage les méthodes est l'efficacité \(\mathcal{E}=1/(\gamma^2\tau)\), pas la variance seule. Sur l'asiatique, la corrélation entre call arithmétique et call géométrique est \(0{,}999615\), le facteur de variance du contrôle est \(1\,298\), et la combinaison avec les antithétiques atteint une efficacité relative de \(1\,544\) parce qu'elle tire moins de gaussiennes. Les antithétiques seules restent à un facteur légèrement supérieur à \(2\). Sur les deux barrières, le pilote fige \(\theta=1{,}2\). L'efficacité relative de l'échantillonnage préférentiel est \(8{,}24\) pour \(B=80\) et \(8{,}35\) pour \(B=60\). Le même pilote montre qu'un drift de \(-1{,}5\) multiplie la variance par plusieurs dizaines. Les antithétiques gagnent encore un facteur \(2\), conformément à la monotonie du down-and-out discret en les accroissements gaussiens.
+
+Le biais de surveillance ne se lit pas dans l'intervalle de confiance. Pour \(B=80\), l'écart au prix continu passe de \(0{,}067\) à \(m=12\) à \(0{,}027\) à \(m=252\), et reste en dehors de la demi-largeur \(0{,}0095\). Pour \(B=60\), cet écart est masqué par l'erreur statistique. Réduire la variance et raffiner la grille répondent à deux questions différentes.
+
+\subsection{Limites et prolongements}
+\label{sec:concl-pistes}
+
+Le drift \(\theta\) est le minimiseur d'une variance pilote sur une grille de onze valeurs. Ce n'est pas le drift des grandes déviations, et rien n'assure qu'il reste bon si la barrière s'approche du cours initial ou si le contrat devient un knock-in de probabilité petite. Le coefficient \(\hat\beta\) est estimé sur l'échantillon qu'il corrige : le biais est d'ordre \(1/N\), invisible à \(N=10^6\) devant la demi-largeur, et il disparaîtrait avec le mode pilote de l'algorithme, au prix d'un échantillon sacrifié. La formule de Merton est continue ; elle n'est la limite du prix simulé qu'à grille infinie, et le calcul s'arrête à \(m=252\). Le modèle a une volatilité constante.
+
+Les prolongements naturels, non développés, sont le quasi-Monte-Carlo, le Monte-Carlo multiniveaux et le pont brownien pour la surveillance de la barrière, ainsi que la correction de continuité de \citet{broadie1997}, citée et non codée. Les références de mise en œuvre restent \citet{glasserman2003}, \citet{jaeckel2002} et \citet{asmussen2007}.
+
+\begin{thebibliography}{99}
+
+\bibitem[Asmussen and Glynn(2007)]{asmussen2007}
+Asmussen, Søren et Glynn, Peter~W. (2007).
+\newblock \emph{Stochastic Simulation: Algorithms and Analysis}.
+\newblock Stochastic Modelling and Applied Probability, vol.~57.
+\newblock Springer.
+\newblock DOI : 10.1007/978-0-387-69033-9.
+
+\bibitem[Black and Scholes(1973)]{blackscholes1973}
+Black, Fischer et Scholes, Myron (1973).
+\newblock The Pricing of Options and Corporate Liabilities.
+\newblock \emph{Journal of Political Economy}, 81(3), 637--654.
+
+\bibitem[Boyle(1977)]{boyle1977}
+Boyle, Phelim~P. (1977).
+\newblock Options: A Monte Carlo Approach.
+\newblock \emph{Journal of Financial Economics}, 4(3), 323--338.
+
+\bibitem[Broadie et~al.(1997)Broadie, Glasserman, and Kou]{broadie1997}
+Broadie, Mark, Glasserman, Paul et Kou, Steven (1997).
+\newblock A Continuity Correction for Discrete Barrier Options.
+\newblock \emph{Mathematical Finance}, 7(4), 325--349.
+\newblock DOI : 10.1111/1467-9965.00035.
+
+\bibitem[Glasserman(2003)]{glasserman2003}
+Glasserman, Paul (2003).
+\newblock \emph{Monte Carlo Methods in Financial Engineering}.
+\newblock Stochastic Modelling and Applied Probability, vol.~53.
+\newblock Springer.
+\newblock DOI : 10.1007/978-0-387-21617-1.
+
+\bibitem[Goldman et~al.(1979)Goldman, Sosin, and Gatto]{goldman1979}
+Goldman, M.~Barry, Sosin, Howard~B. et Gatto, Mary~Ann (1979).
+\newblock Path Dependent Options: ``Buy at the Low, Sell at the High''.
+\newblock \emph{The Journal of Finance}, 34(5), 1111--1127.
+\newblock DOI : 10.1111/j.1540-6261.1979.tb00059.x.
+
+\bibitem[Jäckel(2002)]{jaeckel2002}
+Jäckel, Peter (2002).
+\newblock \emph{Monte Carlo Methods in Finance}.
+\newblock Wiley Finance Series, John Wiley \& Sons.
+\newblock ISBN : 978-0-471-49741-7.
+
+\bibitem[Kemna and Vorst(1990)]{kemna1990}
+Kemna, A.~G.~Z. et Vorst, A.~C.~F. (1990).
+\newblock A Pricing Method for Options Based on Average Asset Values.
+\newblock \emph{Journal of Banking \& Finance}, 14(1), 113--129.
+
+\bibitem[Merton(1973)]{merton1973}
+Merton, Robert~C. (1973).
+\newblock Theory of Rational Option Pricing.
+\newblock \emph{The Bell Journal of Economics and Management Science}, 4(1), 141--183.
+
+\end{thebibliography}
+\end{document}

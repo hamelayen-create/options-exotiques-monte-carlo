@@ -1,5 +1,7 @@
 # Tarification d'options exotiques par Monte-Carlo
 
+[![tests](https://github.com/hamelayen-create/options-exotiques-monte-carlo/actions/workflows/tests.yml/badge.svg)](https://github.com/hamelayen-create/options-exotiques-monte-carlo/actions/workflows/tests.yml)
+
 Rayane Hamel, licence de mathématiques, Sorbonne Université.
 
 Call asiatique arithmétique discret et call down-and-out discret : variables antithétiques, variable de contrôle géométrique de Kemna–Vorst, échantillonnage préférentiel par changement de drift.
@@ -34,7 +36,9 @@ Les quatre droites ont la pente $-1/2$ attendue : la réduction de variance ne c
 ## Reproduire
 
 ```bash
-python3 scripts/run_experiments.py
+pip install -r requirements.txt   # numpy, matplotlib, pytest
+python -m pytest -q               # 12 tests : formules fermées contre Monte-Carlo
+python scripts/run_experiments.py
 ```
 
 Les figures sont écrites dans `figures/` (PDF pour le mémoire, PNG pour cette page).
